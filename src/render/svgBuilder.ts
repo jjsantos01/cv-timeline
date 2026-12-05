@@ -1,6 +1,7 @@
 import { EDITORIAL_TOKENS } from '../theme/editorial';
 import { TimelineDocument } from '../types/timeline';
 import { LayoutCard, TimelineLayout } from '../engine/layout';
+import { getContentStrings } from '../i18n/contentLocale';
 
 export interface SvgBuildOptions {
   interactive?: boolean;
@@ -218,10 +219,7 @@ export function buildTimelineSvgString(
       parts.push(
         `    <text x="${(lane.x + 15).toFixed(2)}" y="${(lane.y + 27).toFixed(2)}" font-family="${escapeXml(EDITORIAL_TOKENS.sansFont)}" font-size="11.5" font-weight="700" fill="${EDITORIAL_TOKENS.ink}">${cleanText(lane.category.label, forPdf)}</text>`
       );
-      const countText =
-        doc.locale === 'es'
-          ? `${lane.eventCount} ${lane.eventCount === 1 ? 'hito' : 'hitos'}`
-          : `${lane.eventCount} ${lane.eventCount === 1 ? 'item' : 'items'}`;
+      const countText = getContentStrings(doc.locale).formatItemCount(lane.eventCount);
       parts.push(
         `    <text x="${(lane.x + 15).toFixed(2)}" y="${(lane.y + 43).toFixed(2)}" font-family="${escapeXml(EDITORIAL_TOKENS.sansFont)}" font-size="10.5" font-weight="400" fill="${EDITORIAL_TOKENS.inkMuted}">${cleanText(countText, forPdf)}</text>`
       );

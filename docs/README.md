@@ -49,12 +49,15 @@ cv-timeline/
     │   └── timeline.ts               # Core TypeScript domain types (TimelineDocument, Event, Settings)
     ├── theme/
     │   └── editorial.ts              # Editorial palette, color blending, deterministic category colors
+    ├── i18n/
+    │   ├── ui.ts                     # Bilingual Studio UI string dictionary (ES / EN) & browser locale detection
+    │   └── contentLocale.ts          # Multi-language CV resolver, locale normalization & date/label dictionaries
     ├── data/
-    │   └── defaultTimeline.ts        # Built-in Spanish sample v2 timeline document
+    │   └── defaultTimeline.ts        # Built-in bilingual (ES + EN) sample v2 timeline document
     ├── schema/
-    │   ├── parser.ts                 # Markdown fence stripping + JSON.parse wrapper
-    │   ├── migrate.ts                # v2 document normalization, category auto-fill & bare-year fallback
-    │   └── llmPrompt.ts              # ES & EN prompts for converting LinkedIn PDFs into v2 JSON
+    │   ├── parser.ts                 # Markdown fence stripping + localized JSON.parse wrapper
+    │   ├── migrate.ts                # v2 document + translations normalization, category auto-fill & bare-year fallback
+    │   └── llmPrompt.ts              # ES & EN prompts (asks target languages + dates, emits v2 + translations JSON)
     ├── engine/
     │   ├── dates.ts                  # YYYY-MM / present parsing, interval math, range & duration formatting
     │   ├── textMeasure.ts            # Canvas 2D + deterministic Node/Vitest text measurement & word wrapping
@@ -69,24 +72,25 @@ cv-timeline/
     │   ├── pdfDetails.ts             # Single-column ATS vector PDF detail cards + internal /Dest links
     │   └── pdfExporter.ts            # jsPDF + svg2pdf.js orchestrator (continuous & Letter/A4 modes)
     ├── hooks/
-    │   └── useTimelineState.ts       # Document + settings state, localStorage persistence, 40-step undo/redo
+    │   └── useTimelineState.ts       # Document + settings + active CV language state, localStorage sync, 40-step undo/redo
     └── components/
-        ├── Toolbar.tsx               # Sticky top bar (orientation, density, undo/redo, actions)
+        ├── Toolbar.tsx               # Sticky top bar (orientation, density, undo/redo, actions, ES/EN UI toggle)
         ├── TimelineCanvas.tsx        # Interactive React SVG viewport mirroring layout geometry
         ├── EventPopover.tsx          # Editorial hover detail card (category pill, duration, highlights, tags)
-        ├── EventDrawer.tsx           # Right-side slide-over editor for creating/editing/deleting events
-        ├── ProfileModal.tsx          # Header/profile metadata & locale editor (+ restore example)
-        ├── CategoryManagerPopover.tsx # Floating manager to rename, reorder, recolor, toggle, or add lanes
+        ├── EventDrawer.tsx           # Right-side slide-over editor (translation-aware for active CV language)
+        ├── ProfileModal.tsx          # Header/profile metadata & CV content language manager (+ restore example)
+        ├── CategoryManagerPopover.tsx # Floating manager to rename (per language), reorder, recolor, toggle, or add lanes
         ├── ImportModal.tsx           # JSON file upload (auto-loads valid files) & paste-with-preview modal
-        ├── PromptModal.tsx           # Copyable ES/EN LLM prompt modal
-        └── ExportModal.tsx           # HTML, Vector PDF (continuous/Letter/A4 + ATS details), and SVG export
+        ├── PromptModal.tsx           # Copyable ES/EN multilingual LLM prompt modal
+        └── ExportModal.tsx           # Multi-language HTML, per-language Vector PDF (ATS details), and SVG export
 ```
 
 ## Quick Task Routing
 
 | If your task involves... | Primary files to read / edit |
 | :--- | :--- |
-| Adding or changing fields on profiles or events | `src/types/timeline.ts`, `src/schema/migrate.ts`, `src/schema/llmPrompt.ts`, `src/engine/layout.ts`, `src/components/ProfileModal.tsx` or `EventDrawer.tsx`, `EventPopover.tsx`, `src/export/htmlExporter.ts`, `src/export/pdfDetails.ts` |
+| Adding or changing fields on profiles or events | `src/types/timeline.ts`, `src/i18n/contentLocale.ts`, `src/schema/migrate.ts`, `src/schema/llmPrompt.ts`, `src/engine/layout.ts`, `src/components/ProfileModal.tsx` or `EventDrawer.tsx`, `EventPopover.tsx`, `src/export/htmlExporter.ts`, `src/export/pdfDetails.ts` |
+| Changing UI copy (ES/EN) or CV content localization | `src/i18n/ui.ts`, `src/i18n/contentLocale.ts`, `src/hooks/useTimelineState.ts`, `src/components/Toolbar.tsx`, `src/components/ProfileModal.tsx` |
 | Changing date math, formatting, or sequential handoffs | `src/engine/dates.ts`, `src/engine/layout.ts` (`adjustSameMonthHandoffs`), `src/schema/migrate.ts` (`normalizeDateToken`) |
 | Adjusting card spacing, sub-lanes, or axis ticks | `src/engine/layout.ts` (`DENSITY_CONFIG`, `buildAxisSegments`, `computeVerticalLayout`, `computeHorizontalLayout`) |
 | Fixing SVG rendering or export parity | Keep `src/components/TimelineCanvas.tsx` and `src/render/svgBuilder.ts` in visual parity |

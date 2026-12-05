@@ -12,6 +12,7 @@ import {
 } from '../theme/editorial';
 import { formatDateRange, formatDuration, resolveEventInterval } from '../engine/dates';
 import { sanitizePdfText } from '../render/svgBuilder';
+import { getContentStrings } from '../i18n/contentLocale';
 
 export interface PdfDetailItem {
   event: TimelineEvent;
@@ -173,7 +174,7 @@ export function buildDetailSections(
           isOngoing: interval.isOngoing,
           startNum: interval.startNum,
           endNum: interval.endNum,
-          title: clean(event.title) || 'Evento',
+          title: clean(event.title) || clean(getContentStrings(doc.locale).defaultEventTitle),
           metaLine,
           description,
           highlights,
@@ -271,7 +272,7 @@ function measureCard(
   // Row 4: Dates + Ongoing pill
   const dateText = item.dateLabel;
   const dateWidth = measurer.getTextWidth(dateText, 'Plus Jakarta Sans', 'bold', DATE_FS);
-  const ongoingLabel = item.isOngoing ? (locale === 'es' ? 'En curso' : 'Ongoing') : undefined;
+  const ongoingLabel = item.isOngoing ? clean(getContentStrings(locale).ongoing) : undefined;
   const ongoingPillW = ongoingLabel
     ? measurer.getTextWidth(ongoingLabel, 'Plus Jakarta Sans', 'bold', 7.0) + 16
     : 0;
@@ -449,10 +450,7 @@ function drawSectionHeader(
   pdf.text(label, x + 13, y + 14);
 
   const count = section.items.length;
-  const countLabel =
-    locale === 'es'
-      ? `${count} ${count === 1 ? 'hito' : 'hitos'}`
-      : `${count} ${count === 1 ? 'item' : 'items'}`;
+  const countLabel = clean(getContentStrings(locale).formatItemCount(count));
   pdf.setFont('Plus Jakarta Sans', 'normal');
   pdf.setFontSize(8.2);
   pdf.setTextColor(EDITORIAL_TOKENS.inkMuted);
@@ -635,12 +633,12 @@ export function renderContinuousDetailSections(
   pdf.setLineWidth(0.9);
   pdf.line(x, startY, x + usableWidth, startY);
 
-  const headingTitle = doc.locale === 'es' ? 'Detalle de trayectoria' : 'Career Details';
+  const contentStrings = getContentStrings(doc.locale);
+  const headingTitle = clean(contentStrings.careerDetails);
   const totalCount = measured.sections.reduce((acc, s) => acc + s.section.items.length, 0);
-  const subtitle =
-    doc.locale === 'es'
-      ? `${totalCount} ${totalCount === 1 ? 'hito' : 'hitos'} · ${measured.sections.length} ${measured.sections.length === 1 ? 'categoría' : 'categorías'}`
-      : `${totalCount} ${totalCount === 1 ? 'item' : 'items'} · ${measured.sections.length} ${measured.sections.length === 1 ? 'category' : 'categories'}`;
+  const subtitle = clean(
+    `${contentStrings.formatItemCount(totalCount)} · ${contentStrings.formatCategoryCount(measured.sections.length)}`
+  );
 
   pdf.setFont('Newsreader', 'bold');
   pdf.setFontSize(19);
@@ -701,7 +699,7 @@ export function appendPaginatedDetailPages(
 
     // Subtle editorial running header (clickable back to Page 1 timeline)
     const profileName = clean(doc.profile.name) || 'CV Timeline';
-    const rightLabel = doc.locale === 'es' ? 'Detalle de trayectoria' : 'Career Details';
+    const rightLabel = clean(getContentStrings(doc.locale).careerDetails);
 
     pdf.setFont('Newsreader', 'normal');
     pdf.setFontSize(10);
@@ -760,7 +758,7 @@ export function appendPaginatedDetailPages(
         curY = contentTopY;
 
         // Subtle continued category label when a long section spans pages
-        const contSuffix = doc.locale === 'es' ? '(continuación)' : '(continued)';
+        const contSuffix = clean(getContentStrings(doc.locale).continued);
         pdf.setFillColor(sec.section.colors.accent);
         pdf.circle(pageMarginX + 3.5, curY + 7, 2.8, 'F');
         pdf.setFont('Newsreader', 'normal');

@@ -1,30 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { Trash2, X } from 'lucide-react';
-import { CategoryConfig, TimelineEvent } from '../types/timeline';
+import { Globe, Trash2, X } from 'lucide-react';
+import { CategoryConfig, ContentLocale, TimelineEvent, UiLocale } from '../types/timeline';
+import { getUiStrings } from '../i18n/ui';
+import { getLanguageNativeName } from '../i18n/contentLocale';
 
 interface EventDrawerProps {
   isOpen: boolean;
   event: TimelineEvent | null;
   categories: CategoryConfig[];
+  uiLocale: UiLocale;
+  activeContentLocale: ContentLocale;
+  baseLocale: ContentLocale;
   onClose: () => void;
   onSave: (event: TimelineEvent, newCategoryLabel?: string) => void;
   onDelete: (eventId: string) => void;
 }
-
-const MONTHS_ES_OPTIONS: ReadonlyArray<[string, string]> = [
-  ['01', 'Enero'],
-  ['02', 'Febrero'],
-  ['03', 'Marzo'],
-  ['04', 'Abril'],
-  ['05', 'Mayo'],
-  ['06', 'Junio'],
-  ['07', 'Julio'],
-  ['08', 'Agosto'],
-  ['09', 'Septiembre'],
-  ['10', 'Octubre'],
-  ['11', 'Noviembre'],
-  ['12', 'Diciembre'],
-];
 
 function splitDate(
   raw?: string | null,
@@ -53,11 +43,17 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
   isOpen,
   event,
   categories,
+  uiLocale,
+  activeContentLocale,
+  baseLocale,
   onClose,
   onSave,
   onDelete,
 }) => {
   const isNew = !event;
+  const t = getUiStrings(uiLocale).eventDrawer;
+  const isEditingTranslation = activeContentLocale !== baseLocale;
+
   const [title, setTitle] = useState('');
   const [organization, setOrganization] = useState('');
   const [location, setLocation] = useState('');
@@ -124,11 +120,11 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      setError('El título es obligatorio.');
+      setError(t.errors.titleRequired);
       return;
     }
     if (!/^\d{4}$/.test(startYear.trim())) {
-      setError('Ingresa un año de inicio válido (4 dígitos).');
+      setError(t.errors.invalidStartYear);
       return;
     }
     const start = `${startYear.trim()}-${startMonth}`;
@@ -138,7 +134,7 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
       end = 'present';
     } else {
       if (!/^\d{4}$/.test(endYear.trim())) {
-        setError('Ingresa un año de fin válido (4 dígitos).');
+        setError(t.errors.invalidEndYear);
         return;
       }
       end = `${endYear.trim()}-${endMonth}`;
@@ -146,7 +142,7 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
 
     const useCustom = category === '__custom__';
     if (useCustom && !customCategoryLabel.trim()) {
-      setError('Escribe el nombre de la nueva categoría.');
+      setError(t.errors.customCategoryRequired);
       return;
     }
 
@@ -157,7 +153,7 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
 
     const tags = tagsText
       .split(',')
-      .map((t) => t.trim())
+      .map((tag) => tag.trim())
       .filter(Boolean);
 
     const payload: TimelineEvent = {
@@ -184,11 +180,9 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
         <div className="px-5 py-4 border-b border-[#E6E1D8] bg-[#FAF8F4] flex items-center justify-between">
           <div>
             <h2 className="font-editorial text-[20px] font-medium text-[#1C1917]">
-              {isNew ? 'Nuevo hito' : 'Editar hito'}
+              {isNew ? t.newTitle : t.editTitle}
             </h2>
-            <p className="text-[12px] text-[#8C857B]">
-              Ajusta fechas, categoría o detalles del pop-up
-            </p>
+            <p className="text-[12px] text-[#8C857B]">{t.subtitle}</p>
           </div>
           <button
             type="button"
@@ -200,6 +194,18 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
+          {isEditingTranslation && (
+            <div className="p-2.5 rounded-lg bg-[#2B4C7E]/8 border border-[#2B4C7E]/25 flex items-start gap-2 text-[11.5px] text-[#2B4C7E] leading-relaxed">
+              <Globe className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>
+                {t.editingTranslationNote(
+                  getLanguageNativeName(activeContentLocale),
+                  activeContentLocale
+                )}
+              </span>
+            </div>
+          )}
+
           {error && (
             <div className="p-3 rounded-lg bg-[#9B3D2B]/10 border border-[#9B3D2B]/30 text-[12.5px] text-[#9B3D2B]">
               {error}
@@ -208,7 +214,7 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
 
           <div>
             <label className="block text-[12px] font-semibold text-[#1C1917] mb-1">
-              Categoría
+              {t.categoryLabel}
             </label>
             <select
               value={category}
@@ -220,14 +226,14 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
                   {c.label}
                 </option>
               ))}
-              <option value="__custom__">+ Crear nueva categoría...</option>
+              <option value="__custom__">{t.createCategoryOption}</option>
             </select>
             {category === '__custom__' && (
               <input
                 type="text"
                 value={customCategoryLabel}
                 onChange={(e) => setCustomCategoryLabel(e.target.value)}
-                placeholder="Ej. Premios, Docencia, Proyectos"
+                placeholder={t.customCategoryPlaceholder}
                 className="mt-2 w-full text-[13px] bg-white border border-[#E6E1D8] rounded-lg px-3 py-2 focus:outline-none focus:border-[#2B4C7E]"
               />
             )}
@@ -235,13 +241,13 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
 
           <div>
             <label className="block text-[12px] font-semibold text-[#1C1917] mb-1">
-              Título / Puesto / Grado *
+              {t.titleLabel}
             </label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ej. Director of AI Innovation"
+              placeholder={t.titlePlaceholder}
               className="w-full text-[13px] bg-white border border-[#E6E1D8] rounded-lg px-3 py-2 focus:outline-none focus:border-[#2B4C7E]"
             />
           </div>
@@ -249,25 +255,25 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[12px] font-semibold text-[#1C1917] mb-1">
-                Organización
+                {t.organizationLabel}
               </label>
               <input
                 type="text"
                 value={organization}
                 onChange={(e) => setOrganization(e.target.value)}
-                placeholder="Empresa o universidad"
+                placeholder={t.organizationPlaceholder}
                 className="w-full text-[13px] bg-white border border-[#E6E1D8] rounded-lg px-3 py-2 focus:outline-none focus:border-[#2B4C7E]"
               />
             </div>
             <div>
               <label className="block text-[12px] font-semibold text-[#1C1917] mb-1">
-                Ubicación
+                {t.locationLabel}
               </label>
               <input
                 type="text"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                placeholder="CDMX, Remoto..."
+                placeholder={t.locationPlaceholder}
                 className="w-full text-[13px] bg-white border border-[#E6E1D8] rounded-lg px-3 py-2 focus:outline-none focus:border-[#2B4C7E]"
               />
             </div>
@@ -275,7 +281,9 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
 
           {/* Start Date */}
           <div className="p-3 rounded-lg bg-[#FAF8F4] border border-[#E6E1D8] space-y-2.5">
-            <span className="block text-[12px] font-semibold text-[#1C1917]">Fecha de inicio</span>
+            <span className="block text-[12px] font-semibold text-[#1C1917]">
+              {t.startDateLabel}
+            </span>
             <div className="flex gap-2">
               <input
                 type="number"
@@ -290,7 +298,7 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
                 onChange={(e) => setStartMonth(e.target.value)}
                 className="flex-1 text-[13px] bg-white border border-[#E6E1D8] rounded-lg px-2.5 py-1.5"
               >
-                {MONTHS_ES_OPTIONS.map(([val, label]) => (
+                {t.months.map(([val, label]) => (
                   <option key={val} value={val}>
                     {label}
                   </option>
@@ -302,7 +310,7 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
           {/* End Date */}
           <div className="p-3 rounded-lg bg-[#FAF8F4] border border-[#E6E1D8] space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-[12px] font-semibold text-[#1C1917]">Fecha de fin</span>
+              <span className="text-[12px] font-semibold text-[#1C1917]">{t.endDateLabel}</span>
               <label className="inline-flex items-center gap-2 text-[12px] font-medium text-[#57534E] cursor-pointer">
                 <input
                   type="checkbox"
@@ -310,7 +318,7 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
                   onChange={(e) => setIsOngoing(e.target.checked)}
                   className="rounded border-[#D4CDC1]"
                 />
-                <span>En curso / Presente</span>
+                <span>{t.ongoingLabel}</span>
               </label>
             </div>
             {!isOngoing && (
@@ -328,7 +336,7 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
                   onChange={(e) => setEndMonth(e.target.value)}
                   className="flex-1 text-[13px] bg-white border border-[#E6E1D8] rounded-lg px-2.5 py-1.5"
                 >
-                  {MONTHS_ES_OPTIONS.map(([val, label]) => (
+                  {t.months.map(([val, label]) => (
                     <option key={val} value={val}>
                       {label}
                     </option>
@@ -340,52 +348,52 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
 
           <div>
             <label className="block text-[12px] font-semibold text-[#1C1917] mb-1">
-              Descripción (visible en el pop-up)
+              {t.descriptionLabel}
             </label>
             <textarea
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Resumen conciso de responsabilidades o impacto..."
+              placeholder={t.descriptionPlaceholder}
               className="w-full text-[13px] bg-white border border-[#E6E1D8] rounded-lg px-3 py-2 focus:outline-none focus:border-[#2B4C7E]"
             />
           </div>
 
           <div>
             <label className="block text-[12px] font-semibold text-[#1C1917] mb-1">
-              Logros clave (uno por línea, opcional)
+              {t.highlightsLabel}
             </label>
             <textarea
               rows={2}
               value={highlightsText}
               onChange={(e) => setHighlightsText(e.target.value)}
-              placeholder="Lanzamiento de plataforma de analítica..."
+              placeholder={t.highlightsPlaceholder}
               className="w-full text-[13px] bg-white border border-[#E6E1D8] rounded-lg px-3 py-2 focus:outline-none focus:border-[#2B4C7E]"
             />
           </div>
 
           <div>
             <label className="block text-[12px] font-semibold text-[#1C1917] mb-1">
-              Etiquetas / Tecnologías (separadas por coma, opcional)
+              {t.tagsLabel}
             </label>
             <input
               type="text"
               value={tagsText}
               onChange={(e) => setTagsText(e.target.value)}
-              placeholder="Python, LLMs, SQL"
+              placeholder={t.tagsPlaceholder}
               className="w-full text-[13px] bg-white border border-[#E6E1D8] rounded-lg px-3 py-2 focus:outline-none focus:border-[#2B4C7E]"
             />
           </div>
 
           <div>
             <label className="block text-[12px] font-semibold text-[#1C1917] mb-1">
-              Enlace (opcional)
+              {t.urlLabel}
             </label>
             <input
               type="url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://..."
+              placeholder={t.urlPlaceholder}
               className="w-full text-[13px] bg-white border border-[#E6E1D8] rounded-lg px-3 py-2 focus:outline-none focus:border-[#2B4C7E]"
             />
           </div>
@@ -403,14 +411,14 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
                   }}
                   className="px-3 py-1.5 rounded-lg text-[12px] font-semibold bg-[#9B3D2B] text-white cursor-pointer"
                 >
-                  Confirmar borrado
+                  {t.confirmDelete}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(false)}
                   className="px-2 py-1.5 text-[12px] text-[#57534E] cursor-pointer"
                 >
-                  Cancelar
+                  {t.cancel}
                 </button>
               </div>
             ) : (
@@ -420,7 +428,7 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium text-[#9B3D2B] hover:bg-[#9B3D2B]/10 cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Eliminar</span>
+                <span>{t.delete}</span>
               </button>
             )
           ) : (
@@ -433,14 +441,14 @@ export const EventDrawer: React.FC<EventDrawerProps> = ({
               onClick={onClose}
               className="px-3.5 py-1.5 rounded-lg text-[12.5px] font-medium text-[#57534E] hover:bg-[#F4EFE6] cursor-pointer"
             >
-              Cancelar
+              {t.cancel}
             </button>
             <button
               type="button"
               onClick={handleSubmit}
               className="px-4 py-1.5 rounded-lg text-[12.5px] font-semibold bg-[#1C1917] text-white hover:bg-[#2F2A27] cursor-pointer"
             >
-              Guardar
+              {t.save}
             </button>
           </div>
         </div>

@@ -18,10 +18,11 @@ Complete file-by-file inventory of `src/`, grouped by directory. Update this fil
 ### `src/App.tsx`
 - **Role**: Top-level Studio orchestrator.
 - **Responsibilities**:
-  - Connects `useTimelineState` to `computeTimelineLayout`.
-  - Manages transient UI state: hover popover target/rect with 110ms leave debounce, modal/drawer open states, toast notifications (2.6s auto-dismiss), and global drag-and-drop JSON import (suppressed while `ImportModal` is open).
+  - Connects `useTimelineState` (`resolvedDoc`, `uiLocale`, `availableLanguages`, `activeContentLocale`) to `computeTimelineLayout`.
+  - Syncs `document.documentElement.lang` with `uiLocale`.
+  - Manages transient UI state: hover popover target/rect with 110ms leave debounce, modal/drawer open states (tracking `editingEventId` so live language switches keep the drawer resolved), toast notifications (2.6s auto-dismiss), and global drag-and-drop JSON import (suppressed while `ImportModal` is open).
   - Binds global keyboard shortcuts (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Y`, `Ctrl/Cmd+Shift+Z`, `Escape`).
-  - Renders the status/axis control bar (event count, year span, sort direction toggle, compress-gaps toggle) below `Toolbar` so the top bar stays single-row at `1280px`.
+  - Renders the status/axis control bar (event count, year span, CV content language switcher + add button, sort direction toggle, compress-gaps toggle) below `Toolbar` so the top bar stays single-row at `1280px`.
 
 ---
 
@@ -30,12 +31,34 @@ Complete file-by-file inventory of `src/`, grouped by directory. Update this fil
 ### `src/types/timeline.ts`
 - **Role**: Single source of truth for all TypeScript interfaces.
 - **Key exports**:
-  - `TimelineLocale` (`'es' | 'en'`), `TimelineOrientation` (`'vertical' | 'horizontal'`), `TimelineDensity` (`'compact' | 'balanced' | 'spacious'`), `SortDirection` (`'desc' | 'asc'`).
-  - `ProfileLinks` (`email?`, `linkedin?`, `website?`), `ProfileLanguage` (`name`, `level?`), `TimelineProfile`.
+  - `UiLocale` (`'es' | 'en'`), `ContentLocale` (`string`), `TimelineLocale` (alias for `ContentLocale`), `TimelineOrientation` (`'vertical' | 'horizontal'`), `TimelineDensity` (`'compact' | 'balanced' | 'spacious'`), `SortDirection` (`'desc' | 'asc'`).
+  - `ProfileLinks` (`email?`, `linkedin?`, `website?`), `ProfileLanguage` (`name`, `level?`), `TimelineProfile`, `ProfileTranslation`.
   - `CategoryConfig` (`id`, `label`, `color`, `visible`, `order`).
-  - `TimelineEvent` (`id`, `category`, `title`, `organization?`, `location?`, `start`, `end?`, `description?`, `highlights?`, `tags?`, `url?`).
-  - `TimelineDocument` (`schema_version: '2.0'`, `locale`, `profile`, `categories`, `events`).
-  - `TimelineSettings`.
+  - `TimelineEvent` (`id`, `category`, `title`, `organization?`, `location?`, `start`, `end?`, `description?`, `highlights?`, `tags?`, `url?`), `EventTranslation`.
+  - `DocumentTranslation` (`profile?`, `categories?`, `events?`).
+  - `TimelineDocument` (`schema_version: '2.0'`, `locale`, `profile`, `categories`, `events`, `translations?`).
+  - `TimelineSettings` (`orientation`, `density`, `sortDirection`, `compressGaps`, `uiLocale?`).
+
+---
+
+## `src/i18n/` — UI & CV Content Localization
+
+### `src/i18n/ui.ts`
+- **Role**: Complete ES/EN interface copy dictionary for the Studio chrome, modals, forms, months, error messages, and notifications.
+- **Key exports**:
+  - `UiStrings`, `UI_STRINGS` (`es` and `en` dictionaries with automated key-parity test).
+  - `getUiStrings(locale: UiLocale)`.
+  - `detectDefaultUiLocale()`: detects initial `'es' | 'en'` preference from `navigator.language` (default `'es'`).
+
+### `src/i18n/contentLocale.ts`
+- **Role**: Multi-language CV resolution and localized CV-rendered labels/dates across arbitrary ISO 639-1 language codes.
+- **Key exports**:
+  - `COMMON_CV_LANGUAGES`: quick presets (`es`, `en`, `fr`, `de`, `pt`, `it`, `nl`, `ca`).
+  - `normalizeLocaleCode(raw)`: normalizes BCP-47 tags (`"en-US"` → `"en"`, `"FR"` → `"fr"`).
+  - `getLanguageNativeName(code)`: native language names with `Intl.DisplayNames` fallback.
+  - `getContentStrings(locale)`: returns localized short months, `present`, `ongoing`, `languagesPrefix`, `careerDetails`, `continued`, count/duration formatters, and standalone HTML chrome labels (built-in for 8 European languages + `Intl.DateTimeFormat` fallback).
+  - `getDefaultCategoryLabelForLocale(id, locale)`.
+  - `getAvailableLanguages(doc)` and `resolveDocumentForLanguage(doc, targetLocale)`.
 
 ---
 
@@ -55,7 +78,7 @@ Complete file-by-file inventory of `src/`, grouped by directory. Update this fil
 ## `src/data/` — Built-in Sample Data
 
 ### `src/data/defaultTimeline.ts`
-- **Role**: Provides `DEFAULT_TIMELINE_DOCUMENT` (Spanish v2 example timeline with `experience`, `education`, and `fellowship` categories, profile links/languages, highlights, and tags). All event dates strictly adhere to `YYYY-MM` or `'present'`.
+- **Role**: Provides `DEFAULT_TIMELINE_DOCUMENT` — a bilingual (`es` base + `en` translation) v2 example timeline with `experience`, `education`, and `fellowship` categories, profile links/languages, highlights, and tags. All event dates strictly adhere to `YYYY-MM` or `'present'`.
 
 ---
 
@@ -65,24 +88,24 @@ Complete file-by-file inventory of `src/`, grouped by directory. Update this fil
 - **Role**: Fault-tolerant JSON extraction and parsing entrypoint.
 - **Key exports**:
   - `extractJsonCandidate(rawText)`: strips Markdown ```` ```json ```` fences or surrounding LLM commentary.
-  - `parseTimelineJson(rawText)`: parses JSON and delegates to `normalizeDocument`.
+  - `parseTimelineJson(rawText, uiLocale?)`: parses JSON with localized error strings and delegates to `normalizeDocument`.
 
 ### `src/schema/migrate.ts`
-- **Role**: Strict v2 schema validator and normalizer.
+- **Role**: Strict v2 schema + localization validator and normalizer.
 - **Key exports**:
-  - `normalizeDocument(rawInput)`: validates root object (`profile` + `events`), normalizes dates/URLs/links/languages/tags, auto-creates missing `categories` with deterministic colors and ordering, and returns `{ document, warnings }`.
-  - `normalizeDateToken(raw, boundary)`: accepts `YYYY-MM`, `'present'` aliases, `YYYY-MM-DD` (truncated to `YYYY-MM`), and silently converts bare `YYYY` to `YYYY-01` (`start`) or `YYYY-12` (`end`).
+  - `normalizeDocument(rawInput, uiLocale?)`: validates root object (`profile` + `events`), normalizes dates/URLs/links/languages/tags, normalizes optional `translations` map (accepting both object-map and array forms for `categories` and `events`, normalizing locale keys, dropping redundant base locale key), auto-creates missing `categories` with deterministic colors and ordering, and returns `{ document, warnings }`.
+  - `normalizeDateToken(raw, boundary)`: accepts `YYYY-MM`, `'present'` aliases (including `présent`, `heute`, `heden`), `YYYY-MM-DD` (truncated to `YYYY-MM`), and silently converts bare `YYYY` to `YYYY-01` (`start`) or `YYYY-12` (`end`).
   - `normalizeCategoryId(raw)` / `getDefaultCategoryLabel(id, locale)`.
 
 ### `src/schema/llmPrompt.ts`
-- **Role**: Generates the copy-paste prompt (`buildLlmPrompt(locale)`) in Spanish (`'es'`) and English (`'en'`) for converting CV / LinkedIn PDFs into v2 JSON. Instructs LLMs to emit strict `YYYY-MM` dates, infer realistic months from context, ask 1–2 brief clarifying questions if ambiguous/missing, and default to `-01` / `-12` when unambiguous.
+- **Role**: Generates the copy-paste multilingual prompt (`buildLlmPrompt(locale)`) in Spanish (`'es'`) and English (`'en'`) for converting CV / LinkedIn PDFs into v2 JSON. Instructs LLMs to ask which target language(s) the user wants (if unspecified) alongside any date clarifications before emitting JSON, emit optional `"translations"` when multiple languages are requested, and enforce strict `YYYY-MM` dates.
 
 ---
 
 ## `src/engine/` — Pure Geometric Layout & Date Engine
 
 ### `src/engine/dates.ts`
-- **Role**: Month-level date parsing, numeric interval math, and bilingual display formatting.
+- **Role**: Month-level date parsing, numeric interval math, and multi-language display formatting via `getContentStrings`.
 - **Key exports**:
   - `parseDatePoint(raw, referenceDate, boundary)` → `ParsedDatePoint` (`month` is always `1..12`).
   - `resolveEventInterval(startRaw, endRaw, referenceDate)` → `NumericInterval` (`startNum = year + (month - 1)/12`, `endNum = year + month/12`, `isOngoing`, `isPointMilestone`).
@@ -127,7 +150,7 @@ Complete file-by-file inventory of `src/`, grouped by directory. Update this fil
 - **Role**: Browser download utilities (`slugifyFilename`, `triggerBlobDownload`, `triggerTextDownload`).
 
 ### `src/export/htmlExporter.ts`
-- **Role**: Generates a single zero-dependency interactive `.html` file (`buildStandaloneHtml`) containing the interactive SVG, embedded JSON event metadata (`#cv-timeline-data`), structured hover/click-to-pin popover UI, clickable legend category dimming, and `@media print` rules.
+- **Role**: Generates a single zero-dependency interactive `.html` file (`buildStandaloneHtml(layout, doc, referenceDate?, options?)`) containing interactive SVGs, embedded JSON event metadata (`#cv-timeline-data`), structured hover/click-to-pin popover UI, clickable legend category dimming, an interactive multi-language CV switcher when `doc` has 2+ languages, and `@media print` rules.
 
 ### `src/export/pdfDetails.ts`
 - **Role**: Vector renderer for single-column ATS-friendly detail sections and internal PDF jump links.
@@ -146,7 +169,7 @@ Complete file-by-file inventory of `src/`, grouped by directory. Update this fil
 ## `src/hooks/` — State Management
 
 ### `src/hooks/useTimelineState.ts`
-- **Role**: React hook owning `doc`, `settings`, `localStorage` sync, 40-step undo/redo history, and document mutation helpers (`setOrientation`, `updateSettings`, `replaceDocument`, `resetToExample`, `updateProfile`, `upsertEvent`, `deleteEvent`, `toggleCategoryVisibility`, `updateCategory`, `moveCategory`, `addCategory`).
+- **Role**: React hook owning canonical `doc`, derived `resolvedDoc`, `settings` (including `uiLocale`), `availableLanguages`, `activeContentLocale`, `localStorage` sync, 40-step undo/redo history, language management (`setUiLocale`, `setActiveContentLocale`, `setBaseLocale`, `addContentLanguage`, `removeContentLanguage`), and translation-aware document mutation helpers (`setOrientation`, `updateSettings`, `replaceDocument`, `resetToExample`, `updateProfile`, `upsertEvent`, `deleteEvent`, `toggleCategoryVisibility`, `updateCategory`, `moveCategory`, `addCategory`).
 
 ---
 
@@ -154,12 +177,12 @@ Complete file-by-file inventory of `src/`, grouped by directory. Update this fil
 
 | File | Role & Key Behavior |
 | :--- | :--- |
-| `Toolbar.tsx` | Sticky header bar with orientation switcher (Vertical/Horizontal), density switcher (Compacto/Equilibrado/Amplio), Undo/Redo, Prompt, Importar, Categorías, + Evento, Guardar JSON, and Exportar. |
-| `TimelineCanvas.tsx` | Interactive SVG renderer mounted inside `overflow-x-auto` (`mx-auto w-fit` to avoid horizontal left-clipping). Supports clicking the header (`ProfileModal`), toggling legend categories (hidden items remain visible with hollow dot + strikethrough), hovering cards (`EventPopover`), and clicking cards (`EventDrawer`). |
-| `EventPopover.tsx` | Floating editorial detail card shown on hover over timeline cards (category pill, duration pill, title, org/location, date range + ongoing badge, description, up to 4 highlights, up to 6 tags, viewport-aware positioning). |
-| `EventDrawer.tsx` | Right-side slide-over drawer to add, edit, or delete events. Enforces strict Year + Month (`YYYY-MM`) or ongoing (`present`) dates, allows creating a new category inline, and edits description, highlights (one per line), tags (comma-separated), and URL. |
-| `ProfileModal.tsx` | Modal for editing `profile` (`name`, `headline`, `location`, `summary`, `links`, `languages`), toggling `locale` (`es`/`en`), or restoring the default example. |
-| `CategoryManagerPopover.tsx` | Floating popover to rename, reorder (up/down), show/hide, pick editorial or custom hex colors, or create new categories. |
-| `ImportModal.tsx` | Modal for uploading/dropping `.json` files or pasting raw LLM output. **Auto-loads valid `.json` files immediately** without requiring confirmation; stays open with error/warning feedback and editable raw JSON if parsing fails or emits warnings. |
-| `PromptModal.tsx` | Modal showing the copyable ES/EN LLM prompt from `buildLlmPrompt`. |
-| `ExportModal.tsx` | Export hub for Standalone HTML, 100% Vectorized PDF (Continuous vs Letter/A4, orientation, and default-on single-column ATS detail sections with internal links), and Vector SVG. |
+| `Toolbar.tsx` | Sticky bilingual (ES/EN) header bar with orientation switcher (Vertical/Horizontal), density switcher, Undo/Redo, Prompt, Import, Categories, + Event, Save JSON, Export, and compact `ES \| EN` UI language toggle (single-row at `1280px`). |
+| `TimelineCanvas.tsx` | Interactive SVG renderer mounted inside `overflow-x-auto` (`mx-auto w-fit` to avoid horizontal left-clipping). Renders `resolvedDoc` for the active CV language and supports clicking the header (`ProfileModal`), toggling legend categories, hovering cards (`EventPopover`), and clicking cards (`EventDrawer`). |
+| `EventPopover.tsx` | Floating editorial detail card shown on hover over timeline cards. Duration and ongoing badge follow `contentLocale`; edit hint follows `uiLocale`. |
+| `EventDrawer.tsx` | Right-side slide-over drawer localized in ES/EN (including month options) to add, edit, or delete events. Enforces strict Year + Month (`YYYY-MM`) or ongoing (`present`) dates and shows a translation notice when editing a secondary CV language. |
+| `ProfileModal.tsx` | Bilingual modal for editing `profile` fields in the active CV language, sharing contact links across all languages, managing CV content languages (switch, add preset or custom ISO code, remove secondary translation, change base locale), or restoring the bilingual example. |
+| `CategoryManagerPopover.tsx` | Bilingual floating popover to rename categories (scoped to the active CV language), reorder (up/down), show/hide, pick editorial or custom hex colors, or create new categories. |
+| `ImportModal.tsx` | Bilingual modal for uploading/dropping `.json` files or pasting raw LLM output. **Auto-loads valid `.json` files immediately** and displays detected CV languages in the preview card. |
+| `PromptModal.tsx` | Bilingual modal showing the copyable ES/EN multilingual LLM prompt from `buildLlmPrompt` (defaults to `uiLocale` on open). |
+| `ExportModal.tsx` | Bilingual export hub with CV language selector (when multi-language) for Standalone HTML (bundles all languages with switcher), 100% Vectorized PDF (Continuous vs Letter/A4 + ATS details), and Vector SVG. |

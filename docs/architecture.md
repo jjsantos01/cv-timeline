@@ -16,10 +16,13 @@ Every visual representation — the live canvas, the SVG download, the standalon
 User JSON / Live Edits
         │
         ▼
-src/schema/parser.ts + migrate.ts   (normalize & validate v2 JSON)
+src/schema/parser.ts + migrate.ts   (normalize & validate v2 JSON + translations)
         │
         ▼
-src/hooks/useTimelineState.ts       (TimelineDocument + TimelineSettings + 40-step Undo/Redo + localStorage)
+src/hooks/useTimelineState.ts       (Canonical TimelineDocument + TimelineSettings + activeContentLocale + Undo/Redo)
+        │
+        ▼
+src/i18n/contentLocale.ts           (resolveDocumentForLanguage -> single-language TimelineDocument view)
         │
         ▼
 src/engine/layout.ts                (computeTimelineLayout -> pure TimelineLayout coordinates)
@@ -27,9 +30,9 @@ src/engine/layout.ts                (computeTimelineLayout -> pure TimelineLayou
         ├──► src/components/TimelineCanvas.tsx   (Interactive React SVG + EventPopover + EventDrawer)
         ├──► src/render/svgBuilder.ts            (Static / Interactive SVG string)
         │       ├──► SVG download (.svg)
-        │       ├──► src/export/htmlExporter.ts  (Self-contained HTML + embedded popover script)
+        │       ├──► src/export/htmlExporter.ts  (Self-contained HTML + embedded switcher + popover script)
         │       └──► src/export/pdfExporter.ts   (jsPDF + svg2pdf.js + src/export/pdfDetails.ts)
-        └──► src/engine/__tests__/timeline.test.ts (Automated 2D overlap, schema & PDF invariants)
+        └──► src/engine/__tests__/timeline.test.ts (Automated 2D overlap, localization, schema & PDF invariants)
 ```
 
 ## State & Persistence
@@ -37,8 +40,13 @@ src/engine/layout.ts                (computeTimelineLayout -> pure TimelineLayou
 Managed centrally in `src/hooks/useTimelineState.ts`:
 
 - **Persisted keys in `localStorage`**:
-  - `cv-timeline-v2:document` — serialized `TimelineDocument` (falls back to `DEFAULT_TIMELINE_DOCUMENT` if missing or invalid).
-  - `cv-timeline-v2:settings` — `TimelineSettings` (`orientation`, `density`, `sortDirection`, `compressGaps`).
+  - `cv-timeline-v2:document` — serialized canonical `TimelineDocument` including `translations` (falls back to bilingual `DEFAULT_TIMELINE_DOCUMENT` if missing or invalid).
+  - `cv-timeline-v2:settings` — `TimelineSettings` (`orientation`, `density`, `sortDirection`, `compressGaps`, `uiLocale`).
+  - `cv-timeline-v2:active-locale` — currently selected CV content language (`ContentLocale`), clamped to `getAvailableLanguages(doc)`.
+- **Independent UI vs CV Language**:
+  - **Studio UI language (`uiLocale: 'es' | 'en'`)** controls all menus, modals, tooltips, forms, and notifications via `src/i18n/ui.ts`, and syncs `document.documentElement.lang`.
+  - **CV Content language (`activeContentLocale: ContentLocale`)** selects which language version of the candidate's CV renders on the canvas and exports. `resolveDocumentForLanguage(doc, activeContentLocale)` overlays `doc.translations[lang]` over base fields so layout, SVG, and PDF pipelines consume a standard single-language `TimelineDocument`.
+  - Structural fields (`start`, `end`, `category` ID, `color`, `visible`, `order`, `url`, `profile.links`) are canonical and shared across all CV languages; text fields edit either the base root (when viewing `doc.locale`) or `doc.translations[activeContentLocale]`.
 - **Undo / Redo**: `past` and `future` stacks capped at `MAX_HISTORY = 40`. Triggered from `Toolbar` or `Ctrl/Cmd+Z`, `Ctrl/Cmd+Y`, `Ctrl/Cmd+Shift+Z` (ignored while focus is inside `<input>`, `<textarea>`, or `<select>`).
 - **Orientation switch convention**: Switching to `horizontal` defaults `sortDirection` to `'asc'` (oldest left → newest right); switching to `vertical` defaults `sortDirection` to `'desc'` (newest top → oldest bottom). Users can invert either direction via the status bar toggle in `src/App.tsx`.
 

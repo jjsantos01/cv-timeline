@@ -1,3 +1,5 @@
+import { UiLocale } from '../types/timeline';
+import { getUiStrings } from '../i18n/ui';
 import { NormalizeResult, normalizeDocument } from './migrate';
 
 export interface ParseTimelineJsonResult extends NormalizeResult {}
@@ -19,9 +21,14 @@ export function extractJsonCandidate(rawText: string): string {
   return trimmed;
 }
 
-export function parseTimelineJson(rawText: string): ParseTimelineJsonResult {
+export function parseTimelineJson(
+  rawText: string,
+  uiLocale: UiLocale = 'es'
+): ParseTimelineJsonResult {
+  const errStrings = getUiStrings(uiLocale).schemaErrors;
+
   if (!rawText || !rawText.trim()) {
-    throw new Error('El texto JSON está vacío.');
+    throw new Error(errStrings.emptyJson);
   }
 
   const candidate = extractJsonCandidate(rawText);
@@ -30,8 +37,8 @@ export function parseTimelineJson(rawText: string): ParseTimelineJsonResult {
     parsed = JSON.parse(candidate);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    throw new Error(`JSON inválido: ${msg}`);
+    throw new Error(errStrings.invalidJson(msg));
   }
 
-  return normalizeDocument(parsed);
+  return normalizeDocument(parsed, uiLocale);
 }

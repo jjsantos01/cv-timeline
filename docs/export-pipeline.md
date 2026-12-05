@@ -21,15 +21,16 @@ All three exporters reuse the exact `TimelineLayout` produced by `src/engine/lay
 
 ## 2. Standalone Interactive HTML (`src/export/htmlExporter.ts`)
 
-`buildStandaloneHtml(layout, doc, referenceDate)` produces a single self-contained `.html` file with zero external script dependencies:
+`buildStandaloneHtml(layout, doc, referenceDate?, options?)` produces a single self-contained `.html` file with zero external script dependencies:
 
-- Embeds the interactive SVG from `buildTimelineSvgString(..., { interactive: true, forPdf: false })`.
-- Embeds a serialized `<script type="application/json" id="cv-timeline-data">` map of per-event metadata (`categoryLabel`, colors, `dateRange`, `duration`, `isOngoing`, `description`, `highlights`, `tags`, `url`), escaping `<` as `\u003c`.
+- For **multi-language documents** (`getAvailableLanguages(doc).length > 1`), resolves every available language via `resolveDocumentForLanguage`, embeds one `.timeline-pane[data-lang]` interactive SVG per language, and renders a sleek `.lang-switcher` pill bar inside `.hint-bar` starting on `options.activeLocale`. Switching languages swaps the active SVG pane, updates `<html lang>`, title, hint text, and popover content live while preserving category filter dimming.
+- For **single-language documents**, emits a single SVG pane with no language switcher chrome.
+- Embeds a serialized `<script type="application/json" id="cv-timeline-data">` map of per-locale event metadata (`categoryLabel`, colors, `dateRange`, `duration`, `isOngoing`, `description`, `highlights`, `tags`, `url`), escaping `<` as `\u003c`.
 - Includes an inline vanilla-JS controller for:
   - Hovering any card to open the structured editorial `#cv-popover` card (matching `EventPopover.tsx`).
   - Clicking a card (or pressing Enter/Space) to pin/unpin the popover; `Escape` or outside click closes it.
   - Clicking legend items to dim/restore categories interactively.
-- Includes `@media print` styles that hide `.hint-bar` and `#cv-popover` and scale the SVG cleanly to print width.
+- Includes `@media print` styles that hide `.hint-bar`, inactive `.timeline-pane[hidden]` panes, and `#cv-popover`, and scale the active SVG cleanly to print width.
 
 ---
 
@@ -43,7 +44,8 @@ PDF export produces selectable vector text with embedded typography and optional
   - `Newsreader`: `'normal'` (`Newsreader-Medium.ttf`) and `'bold'` (`Newsreader-Medium.ttf`)
   - `Plus Jakarta Sans`: `'normal'` (`PlusJakartaSans-Regular.ttf`) and `'bold'` (`PlusJakartaSans-SemiBold.ttf`)
 - **Rule**: Never call `pdf.setFont(..., 'italic')` or unregistered weights in `pdfDetails.ts`; only `'normal'` and `'bold'` are registered.
-- All text passed to `jsPDF` is sanitized via `sanitizePdfText` to avoid missing-glyph boxes from non-Latin scripts or emojis.
+- All localized headings, ongoing badges, count labels, and continuation suffixes resolve via `getContentStrings(doc.locale)` (supporting ES, EN, FR, DE, PT, IT, NL, CA, and fallback codes) and are sanitized through `sanitizePdfText`.
+- When exporting from a multi-language CV in `ExportModal`, PDF and SVG filenames automatically append `-${lang}` (e.g., `<slug>-timeline-en.pdf`) so language variants do not overwrite each other.
 
 ### Page Modes
 

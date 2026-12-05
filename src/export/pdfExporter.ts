@@ -1,9 +1,10 @@
 import { jsPDF } from 'jspdf';
 import 'svg2pdf.js';
-import { TimelineDocument } from '../types/timeline';
+import { TimelineDocument, UiLocale } from '../types/timeline';
 import { TimelineLayout } from '../engine/layout';
 import { buildTimelineSvgString } from '../render/svgBuilder';
 import { slugifyFilename } from './download';
+import { getUiStrings } from '../i18n/ui';
 import {
   appendPaginatedDetailPages,
   attachTimelineCardLinks,
@@ -23,6 +24,8 @@ export interface PdfExportOptions {
   paperSize: PdfPaperSize;
   paperOrientation: PdfPaperOrientation;
   includeDetails?: boolean;
+  filenameSuffix?: string;
+  uiLocale?: UiLocale;
 }
 
 interface FontAssetSpec {
@@ -72,7 +75,7 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(binary);
 }
 
-async function loadFontBase64(url: string): Promise<string> {
+async function loadFontBase64(url: string, uiLocale: UiLocale = 'es'): Promise<string> {
   const existing = cachedFontBase64.get(url);
   if (existing) return existing;
 
@@ -80,7 +83,7 @@ async function loadFontBase64(url: string): Promise<string> {
   const fullUrl = `${base}${url}`;
   const resp = await fetch(fullUrl);
   if (!resp.ok) {
-    throw new Error(`No se pudo cargar la fuente tipográfica (${fullUrl}): ${resp.status}`);
+    throw new Error(getUiStrings(uiLocale).schemaErrors.fontLoadError(fullUrl, resp.status));
   }
   const buf = await resp.arrayBuffer();
   const b64 = arrayBufferToBase64(buf);
@@ -88,9 +91,9 @@ async function loadFontBase64(url: string): Promise<string> {
   return b64;
 }
 
-async function registerEditorialFonts(pdf: jsPDF): Promise<void> {
+async function registerEditorialFonts(pdf: jsPDF, uiLocale: UiLocale = 'es'): Promise<void> {
   for (const font of FONT_ASSETS) {
-    const b64 = await loadFontBase64(font.url);
+    const b64 = await loadFontBase64(font.url, uiLocale);
     pdf.addFileToVFS(font.vfsName, b64);
     pdf.addFont(font.vfsName, font.family, font.style);
   }
@@ -102,6 +105,7 @@ export async function exportTimelinePdf(
   options: PdfExportOptions
 ): Promise<void> {
   const includeDetails = options.includeDetails ?? true;
+  const uiLocale = options.uiLocale ?? 'es';
   const detailSections = includeDetails ? buildDetailSections(doc) : [];
 
   const svgString = buildTimelineSvgString(layout, doc, {
@@ -147,7 +151,7 @@ export async function exportTimelinePdf(
 
       if (detailSections.length > 0) {
         const scratchPdf = new jsPDF({ unit: 'pt', format: [pageW, 1000] });
-        await registerEditorialFonts(scratchPdf);
+        await registerEditorialFonts(scratchPdf, uiLocale);
         measuredDetails = measureDetailLayout(
           detailSections,
           detailUsableW,
@@ -169,7 +173,7 @@ export async function exportTimelinePdf(
       drawX = marginPt;
       drawY = marginPt;
 
-      await registerEditorialFonts(pdf);
+      await registerEditorialFonts(pdf, uiLocale);
 
       await pdf.svg(svgEl, {
         x: drawX,
@@ -228,7 +232,7 @@ export async function exportTimelinePdf(
       pdf.setFillColor('#FAF8F4');
       pdf.rect(0, 0, pageW, pageH, 'F');
 
-      await registerEditorialFonts(pdf);
+      await registerEditorialFonts(pdf, uiLocale);
 
       await pdf.svg(svgEl, {
         x: drawX,
@@ -257,7 +261,8 @@ export async function exportTimelinePdf(
       }
     }
 
-    const filename = `${slugifyFilename(doc.profile.name)}-timeline.pdf`;
+    const suffix = options.filenameSuffix ? `-${options.filenameSuffix}` : '';
+    const filename = `${slugifyFilename(doc.profile.name)}-timeline${suffix}.pdf`;
     pdf.save(filename);
   } finally {
     if (host.parentNode) {

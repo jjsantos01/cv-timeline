@@ -1,4 +1,7 @@
-export type TimelineLocale = 'es' | 'en';
+export type UiLocale = 'es' | 'en';
+export type ContentLocale = string;
+export type TimelineLocale = ContentLocale;
+
 export type TimelineOrientation = 'vertical' | 'horizontal';
 export type TimelineDensity = 'compact' | 'balanced' | 'spacious';
 export type SortDirection = 'desc' | 'asc';
@@ -24,6 +27,14 @@ export interface TimelineProfile {
   contact?: string;
 }
 
+export interface ProfileTranslation {
+  name?: string;
+  headline?: string;
+  summary?: string;
+  location?: string;
+  languages?: ProfileLanguage[];
+}
+
 export interface CategoryConfig {
   id: string;
   label: string;
@@ -46,12 +57,28 @@ export interface TimelineEvent {
   url?: string;
 }
 
+export interface EventTranslation {
+  title?: string;
+  organization?: string;
+  location?: string;
+  description?: string;
+  highlights?: string[];
+  tags?: string[];
+}
+
+export interface DocumentTranslation {
+  profile?: ProfileTranslation;
+  categories?: Record<string, string>;
+  events?: Record<string, EventTranslation>;
+}
+
 export interface TimelineDocument {
   schema_version: '2.0';
-  locale: TimelineLocale;
+  locale: ContentLocale;
   profile: TimelineProfile;
   categories: CategoryConfig[];
   events: TimelineEvent[];
+  translations?: Record<ContentLocale, DocumentTranslation>;
 }
 
 export interface TimelineSettings {
@@ -59,4 +86,5 @@ export interface TimelineSettings {
   density: TimelineDensity;
   sortDirection: SortDirection;
   compressGaps: boolean;
+  uiLocale?: UiLocale;
 }

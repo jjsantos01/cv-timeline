@@ -1,12 +1,22 @@
 import {
   CategoryConfig,
+  ContentLocale,
+  DocumentTranslation,
+  EventTranslation,
   ProfileLanguage,
   ProfileLinks,
+  ProfileTranslation,
   TimelineDocument,
   TimelineEvent,
-  TimelineLocale,
+  UiLocale,
 } from '../types/timeline';
 import { normalizeHex, pickEditorialColor } from '../theme/editorial';
+import {
+  getContentStrings,
+  getDefaultCategoryLabelForLocale,
+  normalizeLocaleCode,
+} from '../i18n/contentLocale';
+import { getUiStrings } from '../i18n/ui';
 
 const CURRENT_DATE_ALIASES = new Set([
   'current',
@@ -18,22 +28,10 @@ const CURRENT_DATE_ALIASES = new Set([
   'now',
   'ongoing',
   'to date',
+  'présent',
+  'heute',
+  'heden',
 ]);
-
-const DEFAULT_CATEGORY_LABELS: Record<string, { es: string; en: string }> = {
-  experience: { es: 'Experiencia', en: 'Experience' },
-  education: { es: 'Educación', en: 'Education' },
-  fellowship: { es: 'Becas y Estancias', en: 'Fellowships' },
-  fellowships: { es: 'Becas y Estancias', en: 'Fellowships' },
-  scholarship: { es: 'Becas', en: 'Scholarships' },
-  scholarships: { es: 'Becas', en: 'Scholarships' },
-  research: { es: 'Investigación', en: 'Research' },
-  projects: { es: 'Proyectos', en: 'Projects' },
-  awards: { es: 'Premios', en: 'Awards' },
-  teaching: { es: 'Docencia', en: 'Teaching' },
-  publications: { es: 'Publicaciones', en: 'Publications' },
-  volunteering: { es: 'Voluntariado', en: 'Volunteering' },
-};
 
 const DEFAULT_CATEGORY_ORDER: Record<string, number> = {
   experience: 0,
@@ -48,18 +46,8 @@ const DEFAULT_CATEGORY_ORDER: Record<string, number> = {
   awards: 6,
 };
 
-function toTitleCase(slug: string): string {
-  return slug
-    .replace(/[-_]+/g, ' ')
-    .trim()
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-export function getDefaultCategoryLabel(id: string, locale: TimelineLocale): string {
-  const key = id.toLowerCase().trim();
-  const known = DEFAULT_CATEGORY_LABELS[key];
-  if (known) return known[locale];
-  return toTitleCase(id) || (locale === 'es' ? 'Otros' : 'Other');
+export function getDefaultCategoryLabel(id: string, locale: ContentLocale): string {
+  return getDefaultCategoryLabelForLocale(id, locale);
 }
 
 export function normalizeCategoryId(raw: string): string {
@@ -146,14 +134,25 @@ function normalizeTags(rawTags: unknown): string[] | undefined {
   return out.length > 0 ? out : undefined;
 }
 
+function normalizeHighlights(rawHighlights: unknown): string[] | undefined {
+  if (!Array.isArray(rawHighlights)) return undefined;
+  const list = rawHighlights.map((h) => String(h ?? '').trim()).filter(Boolean);
+  return list.length > 0 ? list : undefined;
+}
+
+function normalizeTrimmedString(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  return trimmed || undefined;
+}
+
 function detectLocale(
   rawLocale: unknown,
   events: Array<{ description?: string; title?: string }>
-): TimelineLocale {
-  if (typeof rawLocale === 'string') {
-    if (rawLocale.toLowerCase().startsWith('es')) return 'es';
-    if (rawLocale.toLowerCase().startsWith('en')) return 'en';
-  }
+): ContentLocale {
+  const explicit = normalizeLocaleCode(rawLocale);
+  if (explicit) return explicit;
+
   const sample = events
     .slice(0, 6)
     .map((e) => `${e.title ?? ''} ${e.description ?? ''}`)
@@ -165,53 +164,180 @@ function detectLocale(
   return 'es';
 }
 
+function normalizeProfileTranslation(raw: unknown): ProfileTranslation | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const p = raw as Record<string, unknown>;
+  const out: ProfileTranslation = {};
+  const name = normalizeTrimmedString(p.name);
+  const headline = normalizeTrimmedString(p.headline);
+  const summary = normalizeTrimmedString(p.summary);
+  const location = normalizeTrimmedString(p.location);
+  const languages = normalizeLanguages(p.languages);
+
+  if (name) out.name = name;
+  if (headline) out.headline = headline;
+  if (summary) out.summary = summary;
+  if (location) out.location = location;
+  if (languages) out.languages = languages;
+
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function normalizeCategoryTranslations(raw: unknown): Record<string, string> | undefined {
+  const out: Record<string, string> = {};
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as Record<string, unknown>;
+      const id = normalizeCategoryId(String(obj.id ?? ''));
+      const label = normalizeTrimmedString(obj.label);
+      if (id && label) out[id] = label;
+    }
+  } else if (raw && typeof raw === 'object') {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      const id = normalizeCategoryId(k);
+      const label = normalizeTrimmedString(v);
+      if (id && label) out[id] = label;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function normalizeSingleEventTranslation(raw: unknown): EventTranslation | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const ev = raw as Record<string, unknown>;
+  const out: EventTranslation = {};
+
+  const title = normalizeTrimmedString(ev.title);
+  const organization = normalizeTrimmedString(ev.organization);
+  const location = normalizeTrimmedString(ev.location);
+  const description = normalizeTrimmedString(ev.description);
+  const highlights = normalizeHighlights(ev.highlights);
+  const tags = normalizeTags(ev.tags);
+
+  if (title) out.title = title;
+  if (organization) out.organization = organization;
+  if (location) out.location = location;
+  if (description) out.description = description;
+  if (highlights) out.highlights = highlights;
+  if (tags) out.tags = tags;
+
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function normalizeEventTranslations(
+  raw: unknown,
+  validEventIds: Set<string>
+): Record<string, EventTranslation> | undefined {
+  const out: Record<string, EventTranslation> = {};
+
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as Record<string, unknown>;
+      const id = normalizeTrimmedString(obj.id);
+      if (!id || !validEventIds.has(id)) continue;
+      const normalized = normalizeSingleEventTranslation(obj);
+      if (normalized) out[id] = normalized;
+    }
+  } else if (raw && typeof raw === 'object') {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      const id = k.trim();
+      if (!id || !validEventIds.has(id)) continue;
+      const normalized = normalizeSingleEventTranslation(v);
+      if (normalized) out[id] = normalized;
+    }
+  }
+
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function normalizeTranslations(
+  rawTranslations: unknown,
+  baseLocale: ContentLocale,
+  validEventIds: Set<string>
+): Record<ContentLocale, DocumentTranslation> | undefined {
+  if (!rawTranslations || typeof rawTranslations !== 'object' || Array.isArray(rawTranslations)) {
+    return undefined;
+  }
+
+  const out: Record<ContentLocale, DocumentTranslation> = {};
+
+  for (const [rawLang, rawBlock] of Object.entries(rawTranslations as Record<string, unknown>)) {
+    const lang = normalizeLocaleCode(rawLang);
+    if (!lang || lang === baseLocale) continue;
+    if (!rawBlock || typeof rawBlock !== 'object' || Array.isArray(rawBlock)) continue;
+
+    const block = rawBlock as Record<string, unknown>;
+    const entry: DocumentTranslation = {};
+
+    const profile = normalizeProfileTranslation(block.profile);
+    const categories = normalizeCategoryTranslations(block.categories);
+    const events = normalizeEventTranslations(block.events, validEventIds);
+
+    if (profile) entry.profile = profile;
+    if (categories) entry.categories = categories;
+    if (events) entry.events = events;
+
+    out[lang] = entry;
+  }
+
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export interface NormalizeResult {
   document: TimelineDocument;
   warnings: string[];
 }
 
-export function normalizeDocument(rawInput: unknown): NormalizeResult {
+export function normalizeDocument(
+  rawInput: unknown,
+  uiLocale: UiLocale = 'es'
+): NormalizeResult {
+  const errStrings = getUiStrings(uiLocale).schemaErrors;
+
   if (!rawInput || typeof rawInput !== 'object' || Array.isArray(rawInput)) {
-    throw new Error('El JSON debe ser un objeto en la raíz.');
+    throw new Error(errStrings.rootMustBeObject);
   }
 
   const raw = rawInput as Record<string, unknown>;
   if (!raw.profile || typeof raw.profile !== 'object' || Array.isArray(raw.profile)) {
-    throw new Error('Falta el objeto "profile" del esquema v2.');
+    throw new Error(errStrings.missingProfile);
   }
   if (!Array.isArray(raw.events)) {
-    throw new Error('Falta el arreglo "events" del esquema v2.');
+    throw new Error(errStrings.missingEvents);
   }
 
   const warnings: string[] = [];
   const events: TimelineEvent[] = [];
+
+  const tentativeLocale = normalizeLocaleCode(raw.locale) ?? 'es';
+  const tentativeContentStrings = getContentStrings(tentativeLocale);
 
   raw.events.forEach((item, idx) => {
     if (!item || typeof item !== 'object') return;
     const ev = item as Record<string, unknown>;
     const rawCat = String(ev.category ?? 'experience');
     const category = normalizeCategoryId(rawCat);
-    const title = String(ev.title ?? '').trim() || `Evento ${idx + 1}`;
+    const title = String(ev.title ?? '').trim() || `${tentativeContentStrings.defaultEventTitle} ${idx + 1}`;
     const organization = typeof ev.organization === 'string' ? ev.organization.trim() : '';
     const location = typeof ev.location === 'string' ? ev.location.trim() : undefined;
 
     const start = normalizeDateToken(ev.start, 'start');
     if (!start || start === 'present') {
-      warnings.push(`Evento "${title}" omitido: fecha de inicio inválida (${String(ev.start ?? '')}).`);
+      warnings.push(errStrings.invalidStartWarning(title, String(ev.start ?? '')));
       return;
     }
 
     const end = normalizeDateToken(ev.end, 'end');
     if (!end && ev.end !== null && ev.end !== undefined && String(ev.end).trim() !== '') {
-      warnings.push(`Fecha de fin no reconocida en "${title}": "${String(ev.end)}".`);
+      warnings.push(errStrings.unrecognizedEndWarning(title, String(ev.end)));
     }
 
-    const description = typeof ev.description === 'string' ? ev.description.trim() : undefined;
-    const highlights = Array.isArray(ev.highlights)
-      ? ev.highlights.map((h) => String(h).trim()).filter(Boolean)
-      : undefined;
+    const description = normalizeTrimmedString(ev.description);
+    const highlights = normalizeHighlights(ev.highlights);
     const tags = normalizeTags(ev.tags);
-    const url = typeof ev.url === 'string' && ev.url.trim() ? ev.url.trim() : undefined;
+    const url = normalizeTrimmedString(ev.url);
 
     events.push({
       id: typeof ev.id === 'string' && ev.id.trim() ? ev.id.trim() : `evt-${idx + 1}`,
@@ -221,29 +347,26 @@ export function normalizeDocument(rawInput: unknown): NormalizeResult {
       location: location || undefined,
       start,
       end: end ?? null,
-      description: description || undefined,
-      highlights: highlights && highlights.length > 0 ? highlights : undefined,
+      description,
+      highlights,
       tags,
       url,
     });
   });
 
   if (events.length === 0) {
-    warnings.push('El documento no contiene eventos válidos.');
+    warnings.push(errStrings.noValidEventsWarning);
   }
 
-  const locale: TimelineLocale = detectLocale(raw.locale, events);
+  const locale: ContentLocale = detectLocale(raw.locale, events);
+  const contentStrings = getContentStrings(locale);
   const prof = raw.profile as Record<string, unknown>;
 
   const profileName =
-    (typeof prof.name === 'string' ? prof.name.trim() : '') ||
-    (locale === 'es' ? 'Trayectoria Profesional' : 'Professional Timeline');
-  const profileHeadline =
-    typeof prof.headline === 'string' && prof.headline.trim() ? prof.headline.trim() : undefined;
-  const profileSummary =
-    typeof prof.summary === 'string' && prof.summary.trim() ? prof.summary.trim() : undefined;
-  const profileLocation =
-    typeof prof.location === 'string' && prof.location.trim() ? prof.location.trim() : undefined;
+    normalizeTrimmedString(prof.name) || contentStrings.defaultTimelineTitle;
+  const profileHeadline = normalizeTrimmedString(prof.headline);
+  const profileSummary = normalizeTrimmedString(prof.summary);
+  const profileLocation = normalizeTrimmedString(prof.location);
   const profileLinks = normalizeProfileLinks(prof.links);
   const profileLanguages = normalizeLanguages(prof.languages);
 
@@ -292,21 +415,24 @@ export function normalizeDocument(rawInput: unknown): NormalizeResult {
     .sort((a, b) => a.order - b.order)
     .map((c, idx) => ({ ...c, order: idx }));
 
-  return {
-    document: {
-      schema_version: '2.0',
-      locale,
-      profile: {
-        name: profileName,
-        headline: profileHeadline,
-        summary: profileSummary,
-        location: profileLocation,
-        links: profileLinks,
-        languages: profileLanguages,
-      },
-      categories,
-      events,
+  const validEventIds = new Set(events.map((e) => e.id));
+  const translations = normalizeTranslations(raw.translations, locale, validEventIds);
+
+  const document: TimelineDocument = {
+    schema_version: '2.0',
+    locale,
+    profile: {
+      name: profileName,
+      headline: profileHeadline,
+      summary: profileSummary,
+      location: profileLocation,
+      links: profileLinks,
+      languages: profileLanguages,
     },
-    warnings,
+    categories,
+    events,
+    ...(translations ? { translations } : {}),
   };
+
+  return { document, warnings };
 }

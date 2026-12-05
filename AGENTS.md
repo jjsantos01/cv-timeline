@@ -25,12 +25,13 @@ Start with `docs/README.md` for the complete directory tree and task routing, th
 
 ## Core Engineering Invariants
 
-1. **No v1 backward compatibility**: Only `schema_version: "2.0"` (`{ profile, events }`) is supported.
-2. **Strict `YYYY-MM` dates**: Engine and UI (`EventDrawer`) operate strictly on `YYYY-MM` and `"present"` (plus `null` for 1-month milestones). Only `src/schema/migrate.ts` and `parseDatePoint` keep a silent fallback normalizing bare `"YYYY"` -> `"YYYY-01"` (start) / `"YYYY-12"` (end).
-3. **Pure SVG attributes for `svg2pdf.js`**: Never use `<foreignObject>`, CSS `var(--...)`, or Tailwind classes inside `src/render/svgBuilder.ts`. Keep visual parity between `TimelineCanvas.tsx` and `svgBuilder.ts`.
-4. **Bundled static TrueType fonts**: Keep static `.ttf` fonts in `public/fonts/` (`Newsreader` and `Plus Jakarta Sans`). In `jsPDF`, use only registered styles `'normal'` and `'bold'` and sanitize strings via `sanitizePdfText`.
-5. **Zero 2D card overlaps**: Every layout change must pass `npm test` (including `cardsOverlap2D` checks in vertical and horizontal modes).
-6. **ATS-friendly PDF details**: Keep `src/export/pdfDetails.ts` single-column, reverse-chronological per visible category, and preserve internal Page 1 timeline-to-detail `/Dest` links.
+1. **No v1 backward compatibility**: Only `schema_version: "2.0"` (`{ profile, events, translations? }`) is supported.
+2. **Independent UI & CV localization**: Studio UI supports bilingual `es` / `en` via `src/i18n/ui.ts` (`settings.uiLocale`). Candidate CV content supports arbitrary ISO 639-1 languages via optional root `translations` overlays resolved through `resolveDocumentForLanguage` (`src/i18n/contentLocale.ts`); structural fields (`start`, `end`, `category`, `color`, `visible`, `order`, `links`, `url`) live only in the root.
+3. **Strict `YYYY-MM` dates**: Engine and UI (`EventDrawer`) operate strictly on `YYYY-MM` and `"present"` (plus `null` for 1-month milestones). Only `src/schema/migrate.ts` and `parseDatePoint` keep a silent fallback normalizing bare `"YYYY"` -> `"YYYY-01"` (start) / `"YYYY-12"` (end).
+4. **Pure SVG attributes for `svg2pdf.js`**: Never use `<foreignObject>`, CSS `var(--...)`, or Tailwind classes inside `src/render/svgBuilder.ts`. Keep visual parity between `TimelineCanvas.tsx` and `svgBuilder.ts`.
+5. **Bundled static TrueType fonts**: Keep static `.ttf` fonts in `public/fonts/` (`Newsreader` and `Plus Jakarta Sans`). In `jsPDF`, use only registered styles `'normal'` and `'bold'` and sanitize strings via `sanitizePdfText`.
+6. **Zero 2D card overlaps**: Every layout change must pass `npm test` (including `cardsOverlap2D` checks in vertical and horizontal modes).
+7. **ATS-friendly PDF details**: Keep `src/export/pdfDetails.ts` single-column, reverse-chronological per visible category, and preserve internal Page 1 timeline-to-detail `/Dest` links.
 
 ## Mandatory Documentation Maintenance Rules
 

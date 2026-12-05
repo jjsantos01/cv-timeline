@@ -1,7 +1,14 @@
-import { TimelineDocument } from '../types/timeline';
-import { TimelineLayout } from '../engine/layout';
+import { ContentLocale, TimelineDocument, TimelineSettings } from '../types/timeline';
+import { computeTimelineLayout, TimelineLayout } from '../engine/layout';
 import { formatDuration } from '../engine/dates';
 import { buildTimelineSvgString, escapeXml } from '../render/svgBuilder';
+import {
+  getAvailableLanguages,
+  getContentStrings,
+  getLanguageNativeName,
+  normalizeLocaleCode,
+  resolveDocumentForLanguage,
+} from '../i18n/contentLocale';
 
 interface ExportedEventMeta {
   id: string;
@@ -22,17 +29,27 @@ interface ExportedEventMeta {
   url: string;
 }
 
-export function buildStandaloneHtml(
+interface ExportedLocalePayload {
+  locale: ContentLocale;
+  nativeName: string;
+  pageTitle: string;
+  hint: string;
+  ongoingLabel: string;
+  closeAria: string;
+  width: number;
+  events: Record<string, ExportedEventMeta>;
+}
+
+export interface StandaloneHtmlOptions {
+  activeLocale?: ContentLocale;
+  settings?: TimelineSettings;
+}
+
+function buildEventsMeta(
   layout: TimelineLayout,
   doc: TimelineDocument,
-  referenceDate: Date = new Date()
-): string {
-  const svgMarkup = buildTimelineSvgString(layout, doc, {
-    interactive: true,
-    includeBackground: true,
-    forPdf: false,
-  });
-
+  referenceDate: Date
+): Record<string, ExportedEventMeta> {
   const eventsMeta: Record<string, ExportedEventMeta> = {};
   for (const card of layout.cards) {
     eventsMeta[card.event.id] = {
@@ -54,24 +71,97 @@ export function buildStandaloneHtml(
       url: card.event.url ?? '',
     };
   }
+  return eventsMeta;
+}
+
+export function buildStandaloneHtml(
+  layout: TimelineLayout,
+  doc: TimelineDocument,
+  referenceDate: Date = new Date(),
+  options: StandaloneHtmlOptions = {}
+): string {
+  const availableLanguages = getAvailableLanguages(doc);
+  const requestedInitial =
+    normalizeLocaleCode(options.activeLocale) ??
+    normalizeLocaleCode(doc.locale) ??
+    availableLanguages[0];
+  const initialLocale = availableLanguages.includes(requestedInitial)
+    ? requestedInitial
+    : availableLanguages[0];
+
+  const effectiveSettings: TimelineSettings = options.settings ?? {
+    orientation: layout.orientation,
+    density: 'balanced',
+    sortDirection: layout.orientation === 'horizontal' ? 'asc' : 'desc',
+    compressGaps: true,
+  };
+
+  const localesPayload: Record<string, ExportedLocalePayload> = {};
+  const svgPanes: string[] = [];
+  let initialWidth = layout.width;
+
+  for (const lang of availableLanguages) {
+    const langDoc = resolveDocumentForLanguage(doc, lang);
+    const langLayout =
+      lang === initialLocale
+        ? layout
+        : computeTimelineLayout(langDoc, effectiveSettings, referenceDate);
+
+    if (lang === initialLocale) {
+      initialWidth = langLayout.width;
+    }
+
+    const svgMarkup = buildTimelineSvgString(langLayout, langDoc, {
+      interactive: true,
+      includeBackground: true,
+      forPdf: false,
+    });
+
+    const contentStrings = getContentStrings(lang);
+    localesPayload[lang] = {
+      locale: lang,
+      nativeName: getLanguageNativeName(lang),
+      pageTitle: `${langDoc.profile.name || 'CV Timeline'} — Timeline`,
+      hint: contentStrings.htmlHint,
+      ongoingLabel: contentStrings.ongoing,
+      closeAria: contentStrings.htmlCloseAria,
+      width: Math.round(langLayout.width),
+      events: buildEventsMeta(langLayout, langDoc, referenceDate),
+    };
+
+    const hiddenAttr = lang === initialLocale ? '' : ' hidden';
+    svgPanes.push(
+      `      <div class="timeline-pane" data-lang="${escapeXml(lang)}"${hiddenAttr}>\n${svgMarkup}\n      </div>`
+    );
+  }
+
+  const initialPayload = localesPayload[initialLocale];
+  const hasMultipleLanguages = availableLanguages.length > 1;
 
   const jsonPayload = JSON.stringify({
-    locale: doc.locale,
-    events: eventsMeta,
+    activeLocale: initialLocale,
+    locale: initialLocale,
+    locales: localesPayload,
   }).replace(/</g, '\\u003c');
 
-  const pageTitle = `${doc.profile.name || 'CV Timeline'} — Timeline`;
-  const hintText =
-    doc.locale === 'es'
-      ? 'Pasa el cursor sobre cualquier tarjeta para ver el detalle completo · Clic para fijar'
-      : 'Hover any card for full details · Click to pin';
+  const langSwitcherMarkup = hasMultipleLanguages
+    ? `      <div class="lang-switcher" role="group" aria-label="${escapeXml(getContentStrings(initialLocale).htmlLanguageLabel)}">
+${availableLanguages
+  .map((lang) => {
+    const activeCls = lang === initialLocale ? ' is-active' : '';
+    const pressed = lang === initialLocale ? 'true' : 'false';
+    return `        <button type="button" class="lang-btn${activeCls}" data-lang="${escapeXml(lang)}" aria-pressed="${pressed}">${escapeXml(getLanguageNativeName(lang))}</button>`;
+  })
+  .join('\n')}
+      </div>`
+    : '';
 
   return `<!DOCTYPE html>
-<html lang="${doc.locale}">
+<html lang="${escapeXml(initialLocale)}">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapeXml(pageTitle)}</title>
+  <title>${escapeXml(initialPayload.pageTitle)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -97,8 +187,10 @@ export function buildStandaloneHtml(
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
       width: 100%;
-      max-width: ${Math.round(layout.width)}px;
+      max-width: ${Math.round(initialWidth)}px;
       font-size: 12px;
       color: #57534E;
       padding: 0 4px;
@@ -112,18 +204,49 @@ export function buildStandaloneHtml(
       padding: 5px 11px;
       border-radius: 999px;
     }
+    .lang-switcher {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      background: #FAF8F4;
+      border: 1px solid #E6E1D8;
+      padding: 3px;
+      border-radius: 999px;
+    }
+    .lang-btn {
+      border: none;
+      background: transparent;
+      color: #57534E;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .lang-btn:hover {
+      color: #1C1917;
+    }
+    .lang-btn.is-active {
+      background: #1C1917;
+      color: #FFFFFF;
+      font-weight: 600;
+    }
     .timeline-frame {
       width: 100%;
-      max-width: ${Math.round(layout.width)}px;
+      max-width: ${Math.round(initialWidth)}px;
       overflow-x: auto;
       background: #FAF8F4;
       border: 1px solid #E6E1D8;
       border-radius: 12px;
       box-shadow: 0 10px 36px -16px rgba(28, 25, 23, 0.14);
     }
+    .timeline-pane[hidden] {
+      display: none !important;
+    }
     .timeline-frame svg {
       display: block;
-      width: ${layout.width}px;
       height: auto;
     }
     .cv-event-card {
@@ -333,6 +456,7 @@ export function buildStandaloneHtml(
       body { background: #FFFFFF; }
       .page-shell { padding: 0; }
       .hint-bar, #cv-popover { display: none !important; }
+      .timeline-pane[hidden] { display: none !important; }
       .timeline-frame {
         border: none;
         box-shadow: none;
@@ -347,11 +471,12 @@ export function buildStandaloneHtml(
 </head>
 <body>
   <div class="page-shell">
-    <div class="hint-bar">
-      <span class="hint-pill">${escapeXml(hintText)}</span>
+    <div class="hint-bar" id="cv-hint-bar">
+      <span class="hint-pill" id="cv-hint-text">${escapeXml(initialPayload.hint)}</span>
+${langSwitcherMarkup}
     </div>
-    <div class="timeline-frame">
-      ${svgMarkup}
+    <div class="timeline-frame" id="cv-timeline-frame">
+${svgPanes.join('\n')}
     </div>
   </div>
 
@@ -366,7 +491,7 @@ export function buildStandaloneHtml(
           </span>
           <span class="pop-duration" id="pop-duration"></span>
         </div>
-        <button class="pop-close" id="pop-close" type="button" aria-label="Cerrar">&times;</button>
+        <button class="pop-close" id="pop-close" type="button" aria-label="${escapeXml(initialPayload.closeAria)}">&times;</button>
       </div>
       <div>
         <h4 class="pop-title" id="pop-title"></h4>
@@ -387,9 +512,12 @@ export function buildStandaloneHtml(
       var dataEl = document.getElementById('cv-timeline-data');
       if (!dataEl) return;
       var payload = JSON.parse(dataEl.textContent || '{}');
-      var eventsMap = payload.events || {};
-      var locale = payload.locale || 'es';
+      var localesMap = payload.locales || {};
+      var activeLocale = payload.activeLocale || payload.locale || 'es';
 
+      var hintBar = document.getElementById('cv-hint-bar');
+      var hintText = document.getElementById('cv-hint-text');
+      var frameEl = document.getElementById('cv-timeline-frame');
       var popover = document.getElementById('cv-popover');
       var stripe = document.getElementById('pop-stripe');
       var catPill = document.getElementById('pop-cat-pill');
@@ -411,6 +539,10 @@ export function buildStandaloneHtml(
       var hideTimer = null;
       var hiddenCategories = new Set();
 
+      function currentLocaleData() {
+        return localesMap[activeLocale] || localesMap[Object.keys(localesMap)[0]] || { events: {}, ongoingLabel: 'Ongoing' };
+      }
+
       function clearNode(el) {
         while (el.firstChild) el.removeChild(el.firstChild);
       }
@@ -431,6 +563,7 @@ export function buildStandaloneHtml(
       }
 
       function populatePopover(meta) {
+        var locData = currentLocaleData();
         stripe.style.backgroundColor = meta.accent;
         catPill.style.backgroundColor = meta.badgeFill;
         catPill.style.color = meta.badgeText;
@@ -479,7 +612,7 @@ export function buildStandaloneHtml(
           dot.className = 'pop-cat-dot';
           dot.style.backgroundColor = meta.accent;
           ong.appendChild(dot);
-          ong.appendChild(document.createTextNode(locale === 'es' ? 'En curso' : 'Ongoing'));
+          ong.appendChild(document.createTextNode(locData.ongoingLabel || 'Ongoing'));
           dateRow.appendChild(ong);
         }
 
@@ -549,6 +682,7 @@ export function buildStandaloneHtml(
 
       function openPopoverForCard(cardEl, pin) {
         var id = cardEl.getAttribute('data-event-id');
+        var eventsMap = currentLocaleData().events || {};
         var meta = eventsMap[id];
         if (!meta) return;
 
@@ -591,6 +725,27 @@ export function buildStandaloneHtml(
           activeCard.classList.remove('is-active');
           activeCard = null;
         }
+      }
+
+      function syncCategoryDimming() {
+        var allLegendItems = document.querySelectorAll('.cv-legend-item');
+        allLegendItems.forEach(function (item) {
+          var cat = item.getAttribute('data-category');
+          if (hiddenCategories.has(cat)) {
+            item.classList.add('is-off');
+          } else {
+            item.classList.remove('is-off');
+          }
+        });
+        var allCards = document.querySelectorAll('.cv-event-card');
+        allCards.forEach(function (card) {
+          var c = card.getAttribute('data-category');
+          if (hiddenCategories.has(c)) {
+            card.classList.add('is-dimmed');
+          } else {
+            card.classList.remove('is-dimmed');
+          }
+        });
       }
 
       var cards = document.querySelectorAll('.cv-event-card');
@@ -649,19 +804,52 @@ export function buildStandaloneHtml(
           if (!cat) return;
           if (hiddenCategories.has(cat)) {
             hiddenCategories.delete(cat);
-            item.classList.remove('is-off');
           } else {
             hiddenCategories.add(cat);
-            item.classList.add('is-off');
           }
-          cards.forEach(function (card) {
-            var c = card.getAttribute('data-category');
-            if (hiddenCategories.has(c)) {
-              card.classList.add('is-dimmed');
-            } else {
-              card.classList.remove('is-dimmed');
-            }
+          syncCategoryDimming();
+        });
+      });
+
+      // Multi-language CV Switcher
+      var langButtons = document.querySelectorAll('.lang-btn');
+      var panes = document.querySelectorAll('.timeline-pane');
+      langButtons.forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var targetLang = btn.getAttribute('data-lang');
+          if (!targetLang || !localesMap[targetLang] || targetLang === activeLocale) return;
+          activeLocale = targetLang;
+          var locData = localesMap[activeLocale];
+
+          document.documentElement.lang = activeLocale;
+          document.title = locData.pageTitle || document.title;
+          if (hintText && locData.hint) hintText.textContent = locData.hint;
+          if (closeBtn && locData.closeAria) closeBtn.setAttribute('aria-label', locData.closeAria);
+          if (locData.width) {
+            if (hintBar) hintBar.style.maxWidth = locData.width + 'px';
+            if (frameEl) frameEl.style.maxWidth = locData.width + 'px';
+          }
+
+          panes.forEach(function (pane) {
+            pane.hidden = pane.getAttribute('data-lang') !== activeLocale;
           });
+          langButtons.forEach(function (b) {
+            var isAct = b.getAttribute('data-lang') === activeLocale;
+            b.classList.toggle('is-active', isAct);
+            b.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+          });
+
+          if (pinnedId) {
+            var newPane = document.querySelector('.timeline-pane[data-lang="' + activeLocale + '"]');
+            var matchingCard = newPane && newPane.querySelector('.cv-event-card[data-event-id="' + pinnedId + '"]');
+            if (matchingCard) {
+              openPopoverForCard(matchingCard, true);
+            } else {
+              closePopover();
+            }
+          }
+          syncCategoryDimming();
         });
       });
     })();

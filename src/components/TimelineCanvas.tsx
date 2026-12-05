@@ -2,6 +2,7 @@ import React from 'react';
 import { EDITORIAL_TOKENS } from '../theme/editorial';
 import { TimelineDocument } from '../types/timeline';
 import { LayoutCard, TimelineLayout } from '../engine/layout';
+import { getContentStrings } from '../i18n/contentLocale';
 
 interface TimelineCanvasProps {
   layout: TimelineLayout;
@@ -383,9 +384,7 @@ export const TimelineCanvas: React.FC<TimelineCanvasProps> = ({
                     fontWeight={400}
                     fill={EDITORIAL_TOKENS.inkMuted}
                   >
-                    {doc.locale === 'es'
-                      ? `${lane.eventCount} ${lane.eventCount === 1 ? 'hito' : 'hitos'}`
-                      : `${lane.eventCount} ${lane.eventCount === 1 ? 'item' : 'items'}`}
+                    {getContentStrings(doc.locale).formatItemCount(lane.eventCount)}
                   </text>
                 </g>
               )

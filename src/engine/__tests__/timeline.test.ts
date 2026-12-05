@@ -24,6 +24,12 @@ import {
 import { jsPDF } from 'jspdf';
 import { DEFAULT_TIMELINE_DOCUMENT } from '../../data/defaultTimeline';
 import { TimelineSettings } from '../../types/timeline';
+import {
+  getAvailableLanguages,
+  resolveDocumentForLanguage,
+} from '../../i18n/contentLocale';
+import { UI_STRINGS } from '../../i18n/ui';
+import { buildLlmPrompt } from '../../schema/llmPrompt';
 
 function cardsOverlap2D(a: LayoutCard, b: LayoutCard): boolean {
   const pad = 0.5;
@@ -571,5 +577,209 @@ describe('PDF detail sections (pop-up card style)', () => {
     const linkMatches = stdRaw.match(/\/Subtype \/Link/g) ?? [];
     // Every timeline card link + running header back-links on detail pages
     expect(linkMatches.length).toBeGreaterThanOrEqual(layout.cards.length);
+  });
+});
+
+describe('Localization (UI ES/EN & multi-language CV content)', () => {
+  const refDate = new Date(2026, 11, 5);
+
+  it('normalizes multi-language v2 translations (object and array forms) and resolves per-language views', () => {
+    const rawJson = JSON.stringify({
+      schema_version: '2.0',
+      locale: 'es-MX',
+      profile: {
+        name: 'Ana García',
+        headline: 'Ingeniera de Software',
+        location: 'Ciudad de México',
+        links: { website: 'anagarcia.dev' },
+        languages: [{ name: 'Español', level: 'Nativo' }],
+      },
+      categories: [
+        { id: 'experience', label: 'Experiencia' },
+        { id: 'education', label: 'Educación' },
+      ],
+      events: [
+        {
+          id: 'evt-1',
+          category: 'experience',
+          title: 'Ingeniera Senior',
+          organization: 'Acme Corp',
+          location: 'Remoto',
+          start: '2022-03',
+          end: 'present',
+          description: 'Arquitectura de sistemas distribuidos.',
+          highlights: ['Redujo latencia en 40%.'],
+          tags: ['Go', 'Sistemas Distribuidos'],
+          url: 'https://acme.example',
+        },
+      ],
+      translations: {
+        es: { profile: { headline: 'Should be ignored since es is base' } },
+        'en-US': {
+          profile: {
+            headline: 'Software Engineer',
+            location: 'Mexico City',
+            languages: [{ name: 'Spanish', level: 'Native' }],
+          },
+          categories: { experience: 'Experience', education: 'Education' },
+          events: {
+            'evt-1': {
+              title: 'Senior Engineer',
+              location: 'Remote',
+              description: 'Distributed systems architecture.',
+              highlights: ['Reduced latency by 40%.'],
+              tags: ['Go', 'Distributed Systems'],
+            },
+            'non-existent': { title: 'Ignored' },
+          },
+        },
+        FR: {
+          profile: { headline: 'Ingénieure Logiciel' },
+          categories: [{ id: 'experience', label: 'Expérience' }],
+          events: [{ id: 'evt-1', title: 'Ingénieure Senior', location: 'Télétravail' }],
+        },
+      },
+    });
+
+    const parsed = parseTimelineJson(rawJson, 'en');
+    expect(parsed.warnings).toEqual([]);
+    expect(parsed.document.locale).toBe('es');
+    expect(getAvailableLanguages(parsed.document)).toEqual(['es', 'en', 'fr']);
+    expect(parsed.document.translations?.es).toBeUndefined();
+    expect(parsed.document.translations?.en?.events?.['non-existent']).toBeUndefined();
+
+    // English resolution inherits shared fields (organization, start, end, links, url)
+    const enDoc = resolveDocumentForLanguage(parsed.document, 'en');
+    expect(enDoc.locale).toBe('en');
+    expect(enDoc.profile.name).toBe('Ana García');
+    expect(enDoc.profile.headline).toBe('Software Engineer');
+    expect(enDoc.profile.links?.website).toBe('https://anagarcia.dev');
+    expect(enDoc.categories.find((c) => c.id === 'experience')?.label).toBe('Experience');
+    expect(enDoc.events[0].title).toBe('Senior Engineer');
+    expect(enDoc.events[0].organization).toBe('Acme Corp');
+    expect(enDoc.events[0].start).toBe('2022-03');
+    expect(enDoc.events[0].end).toBe('present');
+    expect(enDoc.events[0].url).toBe('https://acme.example');
+
+    // French array-form translation normalized & inherits untranslated description/education
+    const frDoc = resolveDocumentForLanguage(parsed.document, 'fr');
+    expect(frDoc.locale).toBe('fr');
+    expect(frDoc.categories.find((c) => c.id === 'experience')?.label).toBe('Expérience');
+    expect(frDoc.events[0].title).toBe('Ingénieure Senior');
+    expect(frDoc.events[0].description).toBe('Arquitectura de sistemas distribuidos.');
+
+    // Unknown locale safely falls back to base
+    const fallbackDoc = resolveDocumentForLanguage(parsed.document, 'ja');
+    expect(fallbackDoc.locale).toBe('es');
+  });
+
+  it('lays out default timeline in English with zero 2D overlaps and localized SVG labels', () => {
+    expect(getAvailableLanguages(DEFAULT_TIMELINE_DOCUMENT)).toEqual(['es', 'en']);
+    const enDoc = resolveDocumentForLanguage(DEFAULT_TIMELINE_DOCUMENT, 'en');
+    expect(enDoc.locale).toBe('en');
+    expect(enDoc.profile.headline).toContain('Data Scientist');
+
+    for (const orientation of ['vertical', 'horizontal'] as const) {
+      const layout = computeTimelineLayout(enDoc, {
+        orientation,
+        density: 'balanced',
+        sortDirection: orientation === 'vertical' ? 'desc' : 'asc',
+        compressGaps: true,
+      });
+      expect(layout.cards.length).toBe(enDoc.events.length);
+      for (let i = 0; i < layout.cards.length; i++) {
+        for (let j = i + 1; j < layout.cards.length; j++) {
+          expect(cardsOverlap2D(layout.cards[i], layout.cards[j])).toBe(false);
+        }
+      }
+      const svg = buildTimelineSvgString(layout, enDoc);
+      expect(svg).toContain('Languages:');
+      expect(svg).toContain('Fellowships &amp; Programs');
+      if (orientation === 'vertical') {
+        expect(svg).toContain('FELLOWSHIPS &amp; PROGRAMS');
+      }
+      expect(svg).not.toContain('Idiomas:');
+    }
+  });
+
+  it('formats dates and durations across multiple European locales and unknown fallback codes', () => {
+    expect(formatDateRange('2023-02', 'present', 'fr', refDate)).toBe('Fév 2023 – Présent');
+    expect(formatDuration('2024-05', '2025-07', 'fr', refDate)).toBe('1 an 3 mois');
+
+    expect(formatDateRange('2023-03', 'present', 'de', refDate)).toBe('Mär 2023 – Heute');
+    expect(formatDuration('2024-05', '2025-07', 'de', refDate)).toBe('1 J. 3 Mon.');
+
+    expect(formatDateRange('2023-02', 'present', 'pt', refDate)).toBe('Fev 2023 – Presente');
+    expect(formatDateRange('2023-01', 'present', 'it', refDate)).toBe('Gen 2023 – Presente');
+
+    // Arbitrary ISO code falls back cleanly via Intl without throwing
+    expect(formatDateRange('2023-01', '2023-06', 'sv', refDate)).toContain('2023');
+  });
+
+  it('exports multi-language standalone HTML with embedded switcher and omits it for single-language docs', () => {
+    const settings: TimelineSettings = {
+      orientation: 'vertical',
+      density: 'balanced',
+      sortDirection: 'desc',
+      compressGaps: true,
+    };
+    const enDoc = resolveDocumentForLanguage(DEFAULT_TIMELINE_DOCUMENT, 'en');
+    const enLayout = computeTimelineLayout(enDoc, settings);
+
+    const multiHtml = buildStandaloneHtml(enLayout, DEFAULT_TIMELINE_DOCUMENT, refDate, {
+      activeLocale: 'en',
+      settings,
+    });
+    expect(multiHtml).toContain('<html lang="en">');
+    expect(multiHtml).toContain('class="lang-switcher"');
+    expect(multiHtml).toContain('data-lang="es"');
+    expect(multiHtml).toContain('data-lang="en"');
+    expect(multiHtml).toContain('Idiomas:');
+    expect(multiHtml).toContain('Languages:');
+
+    const singleDoc = { ...DEFAULT_TIMELINE_DOCUMENT, translations: undefined };
+    const singleLayout = computeTimelineLayout(singleDoc, settings);
+    const singleHtml = buildStandaloneHtml(singleLayout, singleDoc, refDate, { settings });
+    expect(singleHtml).not.toContain('class="lang-switcher"');
+  });
+
+  it('renders localized PDF details for English and French CVs', () => {
+    const enDoc = resolveDocumentForLanguage(DEFAULT_TIMELINE_DOCUMENT, 'en');
+    const frDoc = { ...enDoc, locale: 'fr' };
+
+    const enSections = buildDetailSections(enDoc, refDate);
+    expect(enSections[0].items[0].dateLabel).toContain('Present');
+
+    const frSections = buildDetailSections(frDoc, refDate);
+    expect(frSections[0].items[0].dateLabel).toContain('Présent');
+  });
+
+  it('builds multilingual LLM prompts that ask for target languages and localizes parser errors', () => {
+    const promptEs = buildLlmPrompt('es');
+    const promptEn = buildLlmPrompt('en');
+    expect(promptEs).toContain('"translations"');
+    expect(promptEs.toLowerCase()).toContain('idioma');
+    expect(promptEn).toContain('"translations"');
+    expect(promptEn.toLowerCase()).toContain('which language');
+
+    expect(() => parseTimelineJson('', 'es')).toThrow('vacío');
+    expect(() => parseTimelineJson('', 'en')).toThrow('empty');
+  });
+
+  it('maintains strict key parity between Spanish and English UI string dictionaries', () => {
+    const collectKeys = (obj: Record<string, unknown>, prefix = ''): string[] =>
+      Object.entries(obj)
+        .flatMap(([k, v]) => {
+          const pathKey = prefix ? `${prefix}.${k}` : k;
+          if (v && typeof v === 'object' && !Array.isArray(v)) {
+            return collectKeys(v as Record<string, unknown>, pathKey);
+          }
+          return [pathKey];
+        })
+        .sort();
+
+    expect(collectKeys(UI_STRINGS.es as unknown as Record<string, unknown>)).toEqual(
+      collectKeys(UI_STRINGS.en as unknown as Record<string, unknown>)
+    );
   });
 });

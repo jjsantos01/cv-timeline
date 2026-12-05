@@ -2,12 +2,15 @@ import React from 'react';
 import { Building2, Calendar, MapPin, Pencil } from 'lucide-react';
 import { LayoutCard } from '../engine/layout';
 import { formatDuration } from '../engine/dates';
-import { TimelineLocale } from '../types/timeline';
+import { ContentLocale, UiLocale } from '../types/timeline';
+import { getContentStrings } from '../i18n/contentLocale';
+import { getUiStrings } from '../i18n/ui';
 
 interface EventPopoverProps {
   card: LayoutCard | null;
   anchorRect: DOMRect | null;
-  locale: TimelineLocale;
+  contentLocale: ContentLocale;
+  uiLocale: UiLocale;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
 }
@@ -15,7 +18,8 @@ interface EventPopoverProps {
 export const EventPopover: React.FC<EventPopoverProps> = ({
   card,
   anchorRect,
-  locale,
+  contentLocale,
+  uiLocale,
   onMouseEnter,
   onMouseLeave,
 }) => {
@@ -40,7 +44,9 @@ export const EventPopover: React.FC<EventPopoverProps> = ({
     top = Math.max(16, vh - approxHeight - 16);
   }
 
-  const duration = formatDuration(card.event.start, card.event.end, locale);
+  const duration = formatDuration(card.event.start, card.event.end, contentLocale);
+  const contentStrings = getContentStrings(contentLocale);
+  const uiStrings = getUiStrings(uiLocale);
 
   return (
     <div
@@ -114,7 +120,7 @@ export const EventPopover: React.FC<EventPopoverProps> = ({
                 className="w-1.5 h-1.5 rounded-full"
                 style={{ backgroundColor: card.colors.accent }}
               />
-              {locale === 'es' ? 'En curso' : 'Ongoing'}
+              {contentStrings.ongoing}
             </span>
           )}
         </div>
@@ -155,7 +161,7 @@ export const EventPopover: React.FC<EventPopoverProps> = ({
         <div className="pt-1.5 flex items-center justify-end text-[11px] text-[#8C857B]">
           <span className="inline-flex items-center gap-1">
             <Pencil className="w-3 h-3" />
-            {locale === 'es' ? 'Clic para editar' : 'Click to edit'}
+            {uiStrings.popover.clickToEdit}
           </span>
         </div>
       </div>

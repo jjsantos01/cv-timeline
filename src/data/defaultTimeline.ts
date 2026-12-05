@@ -218,4 +218,137 @@ export const DEFAULT_TIMELINE_DOCUMENT: TimelineDocument = {
       description: 'Licenciatura en Economía con énfasis en métodos cuantitativos.',
     },
   ],
+  translations: {
+    en: {
+      profile: {
+        headline: 'Economist · Data Scientist · Educator',
+        summary:
+          'Economist and data scientist with 7+ years of experience applying quantitative methods, statistical modeling, geospatial analysis, applied AI, and web development to public policy and decision-making.',
+        location: 'Mexico City, Mexico',
+        languages: [
+          { name: 'Spanish', level: 'Native' },
+          { name: 'English', level: 'Professional' },
+        ],
+      },
+      categories: {
+        experience: 'Experience',
+        education: 'Education',
+        fellowship: 'Fellowships & Programs',
+      },
+      events: {
+        'exp-lexisnexis': {
+          location: 'Mexico City, Mexico',
+          description: 'Applied data science, AI solutions, and RAG-based systems.',
+        },
+        'exp-tripleten': {
+          location: 'Remote',
+          description:
+            'Live-coding webinars bridging statistical theory with real-world industry cases.',
+          highlights: [
+            'Interactive sessions focused on critical thinking applied to data.',
+            'Project mentoring, Q&A guidance, and student assessment.',
+          ],
+          tags: ['Data Science', 'Live Coding', 'Teaching'],
+        },
+        'exp-consultor': {
+          title: 'Independent Data Science & Web Development Consultant',
+          location: 'Mexico City',
+          description:
+            'Specialized consulting in data analytics, interactive web apps, and AI/chatbot integration.',
+          highlights: [
+            'Bespoke statistical modeling and interactive data visualization projects.',
+            'Web scraping pipelines and LLM / AI workflow integration.',
+          ],
+          tags: ['LLMs', 'Python', 'Web Development', 'Data Viz'],
+        },
+        'exp-lewagon': {
+          location: 'Mexico City / Remote',
+          description:
+            'Intensive instruction in data wrangling, applied statistics, and machine learning.',
+          tags: ['Python', 'Statistics', 'Machine Learning', 'Teaching'],
+        },
+        'fel-fintual': {
+          title: 'Fellow — FIN',
+          description:
+            'Intensive software engineering and product development residency in Patagonia sponsored by Fintual.',
+          tags: ['Software Development', 'Programming'],
+        },
+        'exp-lnpp-ds': {
+          title: 'Data Scientist',
+          organization: 'National Laboratory of Public Policies (CIDE)',
+          location: 'Mexico City',
+          description:
+            'Data collection, processing, visualization, and statistical modeling for public policy diagnostics and evaluation.',
+          highlights: [
+            'Built an internal pipeline to continuously update economic and social indicators.',
+            'Taught Python, visualization, and machine learning for 3 years at the LNPP methods school.',
+          ],
+          tags: ['Python', 'Statistical Modeling', 'Public Policy', 'Data Viz'],
+        },
+        'exp-clear-jr': {
+          title: 'Junior Technical Consultant',
+          location: 'Mexico City',
+          description:
+            'Technical quality review of impact evaluation reports delivered by external consultants to the IDB.',
+          tags: ['Impact Evaluation', 'Public Policy'],
+        },
+        'exp-edn-ds': {
+          title: 'Data Scientist',
+          organization: 'Office of the National Digital Strategy',
+          location: 'Mexico City',
+          description:
+            'Research on attacks against human rights defenders and journalists using web scraping and statistical modeling.',
+          highlights: [
+            'Built an incidents database from news sources via automated web scraping.',
+            'Data cleaning, structuring, and statistical modeling for the final policy report.',
+          ],
+          tags: ['Web Scraping', 'Statistical Modeling', 'Data Cleaning'],
+        },
+        'fel-clear': {
+          title: 'Fellow',
+          location: 'Mexico City',
+          description: 'Training fellowship in impact evaluation and empirical analysis.',
+        },
+        'edu-diploma-dl': {
+          title: 'Diploma in Deep Learning',
+          description:
+            'Specialization in deep neural networks, computer vision, and deep learning methods.',
+          tags: ['Deep Learning'],
+        },
+        'edu-master-cide': {
+          title: 'M.A. in Economics',
+          organization: 'Center for Research and Teaching in Economics (CIDE)',
+          location: 'Mexico City',
+          description:
+            'Advanced quantitative training in econometrics, microeconomics, and empirical analysis.',
+        },
+        'exp-udec-jr': {
+          title: 'Junior Researcher',
+          description:
+            'Research on self-reported health status in Colombia using demographic survey microdata and teaching support.',
+          highlights: [
+            'Literature review, methodological design, and survey microdata processing.',
+            'Teaching assistant for Research Methodology and Health Economics.',
+          ],
+          tags: ['Health Economics', 'Microdata', 'Research', 'Teaching'],
+        },
+        'exp-iecs': {
+          title: 'Research Assistant',
+          organization: 'Institute for Clinical Effectiveness and Health Policy (IECS)',
+          description: 'Research stay in health economics and health technology assessment.',
+        },
+        'exp-banrep': {
+          title: 'Research Assistant',
+          organization: 'Central Bank of Colombia (Banco de la República)',
+          description:
+            'Information retrieval, data management, literature reviews, and economic research support.',
+          tags: ['Data Management', 'Economic Research'],
+        },
+        'edu-bs-udec': {
+          title: 'B.A. in Economics',
+          description: 'Undergraduate degree in Economics with emphasis on quantitative methods.',
+        },
+      },
+    },
+  },
 };

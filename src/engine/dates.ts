@@ -1,4 +1,5 @@
-import { TimelineLocale } from '../types/timeline';
+import { ContentLocale } from '../types/timeline';
+import { getContentStrings } from '../i18n/contentLocale';
 
 export type DateGranularity = 'month' | 'present';
 
@@ -18,9 +19,6 @@ export interface NumericInterval {
   isOngoing: boolean;
   isPointMilestone: boolean;
 }
-
-const MONTHS_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export function parseDatePoint(
   rawInput: string | null | undefined,
@@ -100,18 +98,18 @@ export function resolveEventInterval(
   };
 }
 
-export function formatSingleDate(point: ParsedDatePoint, locale: TimelineLocale): string {
+export function formatSingleDate(point: ParsedDatePoint, locale: ContentLocale): string {
+  const strings = getContentStrings(locale);
   if (point.isPresent) {
-    return locale === 'es' ? 'Presente' : 'Present';
+    return strings.present;
   }
-  const months = locale === 'es' ? MONTHS_ES : MONTHS_EN;
-  return `${months[point.month - 1]} ${point.year}`;
+  return `${strings.monthsShort[point.month - 1]} ${point.year}`;
 }
 
 export function formatDateRange(
   startRaw: string,
   endRaw: string | null | undefined,
-  locale: TimelineLocale,
+  locale: ContentLocale,
   referenceDate: Date = new Date()
 ): string {
   const interval = resolveEventInterval(startRaw, endRaw, referenceDate);
@@ -127,7 +125,7 @@ export function formatDateRange(
 export function formatDuration(
   startRaw: string,
   endRaw: string | null | undefined,
-  locale: TimelineLocale,
+  locale: ContentLocale,
   referenceDate: Date = new Date()
 ): string {
   const interval = resolveEventInterval(startRaw, endRaw, referenceDate);
@@ -140,15 +138,5 @@ export function formatDuration(
   const yrs = Math.floor(totalMonths / 12);
   const mos = totalMonths % 12;
 
-  if (locale === 'es') {
-    const parts: string[] = [];
-    if (yrs > 0) parts.push(`${yrs} ${yrs === 1 ? 'año' : 'años'}`);
-    if (mos > 0) parts.push(`${mos} ${mos === 1 ? 'mes' : 'meses'}`);
-    return parts.join(' ') || '1 mes';
-  }
-
-  const parts: string[] = [];
-  if (yrs > 0) parts.push(`${yrs} ${yrs === 1 ? 'yr' : 'yrs'}`);
-  if (mos > 0) parts.push(`${mos} ${mos === 1 ? 'mo' : 'mos'}`);
-  return parts.join(' ') || '1 mo';
+  return getContentStrings(locale).formatDuration(yrs, mos);
 }

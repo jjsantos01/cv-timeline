@@ -9,6 +9,7 @@ import {
 import { EDITORIAL_TOKENS, computeCategoryColors, CategoryColorSet } from '../theme/editorial';
 import { formatDateRange, NumericInterval, resolveEventInterval } from './dates';
 import { measureTextWidth, wrapText } from './textMeasure';
+import { getContentStrings } from '../i18n/contentLocale';
 
 export interface LayoutTextLine {
   text: string;
@@ -315,7 +316,8 @@ function buildHeaderLayout(
   const paddingTop = 36;
   let y = paddingTop;
 
-  const name = doc.profile.name.trim() || 'Trayectoria Profesional';
+  const contentStrings = getContentStrings(doc.locale);
+  const name = doc.profile.name.trim() || contentStrings.defaultTimelineTitle;
   const nameSize = 32;
   const nameWrap = wrapText(name, maxTextWidth, nameSize, 500, EDITORIAL_TOKENS.serifFont, 2);
   const nameLines: LayoutTextLine[] = nameWrap.lines.map((line, i) => ({
@@ -425,7 +427,7 @@ function buildHeaderLayout(
 
   const languagesLines: LayoutTextLine[] = [];
   if (doc.profile.languages && doc.profile.languages.length > 0) {
-    const langPrefix = doc.locale === 'es' ? 'Idiomas: ' : 'Languages: ';
+    const langPrefix = contentStrings.languagesPrefix;
     const langFormatted = doc.profile.languages
       .map((l) => (l.level ? `${l.name} (${l.level})` : l.name))
       .join(' · ');

@@ -1,37 +1,46 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, FileUp, X } from 'lucide-react';
 import { parseTimelineJson } from '../schema/parser';
-import { TimelineDocument } from '../types/timeline';
+import { TimelineDocument, UiLocale } from '../types/timeline';
+import { getUiStrings } from '../i18n/ui';
+import { getAvailableLanguages, getLanguageNativeName } from '../i18n/contentLocale';
 
 interface ImportModalProps {
   isOpen: boolean;
+  uiLocale: UiLocale;
   onClose: () => void;
   onImport: (doc: TimelineDocument) => void;
 }
 
-export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose, onImport }) => {
+export const ImportModal: React.FC<ImportModalProps> = ({
+  isOpen,
+  uiLocale,
+  onClose,
+  onImport,
+}) => {
   const [rawText, setRawText] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const t = getUiStrings(uiLocale).importModal;
 
   const preview = useMemo(() => {
     if (!rawText.trim()) return null;
     try {
-      return { ok: true as const, result: parseTimelineJson(rawText) };
+      return { ok: true as const, result: parseTimelineJson(rawText, uiLocale) };
     } catch (err) {
       return {
         ok: false as const,
-        error: err instanceof Error ? err.message : 'Error al leer el JSON.',
+        error: err instanceof Error ? err.message : t.readError,
       };
     }
-  }, [rawText]);
+  }, [rawText, uiLocale, t.readError]);
 
   if (!isOpen) return null;
 
   const handleFile = async (file: File) => {
     const text = await file.text();
     try {
-      const parsed = parseTimelineJson(text);
+      const parsed = parseTimelineJson(text, uiLocale);
       if (parsed.warnings.length === 0) {
         onImport(parsed.document);
         setRawText('');
@@ -56,17 +65,19 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose, onImp
     onClose();
   };
 
+  const previewLanguages = preview?.ok
+    ? getAvailableLanguages(preview.result.document)
+        .map((code) => `${getLanguageNativeName(code)} (${code.toUpperCase()})`)
+        .join(', ')
+    : '';
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C1917]/25 backdrop-blur-[1px]">
       <div className="w-full max-w-[640px] rounded-2xl bg-white border border-[#E6E1D8] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         <div className="px-5 py-4 border-b border-[#E6E1D8] bg-[#FAF8F4] flex items-center justify-between">
           <div>
-            <h2 className="font-editorial text-[20px] font-medium text-[#1C1917]">
-              Importar JSON del Timeline
-            </h2>
-            <p className="text-[12px] text-[#8C857B]">
-              Sube o pega un JSON generado con el Prompt LLM (esquema v2)
-            </p>
+            <h2 className="font-editorial text-[20px] font-medium text-[#1C1917]">{t.title}</h2>
+            <p className="text-[12px] text-[#8C857B]">{t.subtitle}</p>
           </div>
           <button
             type="button"
@@ -110,24 +121,19 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose, onImp
               }}
             />
             <FileUp className="w-6 h-6 mx-auto text-[#57534E] mb-1.5" />
-            <p className="text-[13px] font-medium text-[#1C1917]">
-              Arrastra un archivo <code className="text-[#2B4C7E]">.json</code> aquí o haz clic
-              para seleccionarlo
-            </p>
-            <p className="text-[11.5px] text-[#8C857B] mt-0.5">
-              Se cargará automáticamente si no tiene errores · o pega la respuesta del LLM abajo
-            </p>
+            <p className="text-[13px] font-medium text-[#1C1917]">{t.dropzonePrimary}</p>
+            <p className="text-[11.5px] text-[#8C857B] mt-0.5">{t.dropzoneSecondary}</p>
           </div>
 
           <div>
             <label className="block text-[12px] font-semibold text-[#1C1917] mb-1">
-              O pega el JSON aquí
+              {t.pasteLabel}
             </label>
             <textarea
               rows={9}
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
-              placeholder='{ "schema_version": "2.0", "profile": { "name": "..." }, "events": [...] }'
+              placeholder='{ "schema_version": "2.0", "locale": "en", "profile": { "name": "..." }, "events": [...], "translations": { ... } }'
               className="w-full font-mono text-[12px] bg-[#FAF8F4] border border-[#E6E1D8] rounded-xl p-3 focus:outline-none focus:border-[#2B4C7E]"
             />
           </div>
@@ -142,13 +148,18 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose, onImp
                       <span>{preview.result.document.profile.name}</span>
                     </div>
                     <p className="text-[#57534E]">
-                      {preview.result.document.events.length} hitos ·{' '}
-                      {preview.result.document.categories.length} categorías (
-                      {preview.result.document.categories.map((c) => c.label).join(', ')})
+                      {t.previewStats(
+                        preview.result.document.events.length,
+                        preview.result.document.categories.length
+                      )}{' '}
+                      ({preview.result.document.categories.map((c) => c.label).join(', ')})
+                    </p>
+                    <p className="text-[11.5px] text-[#2E6B56] font-medium">
+                      {t.detectedLanguages(previewLanguages)}
                     </p>
                     {preview.result.warnings.length > 0 && (
                       <p className="text-[11.5px] text-[#A67526]">
-                        {preview.result.warnings.length} avisos:{' '}
+                        {t.warningsLabel(preview.result.warnings.length)}{' '}
                         {preview.result.warnings.slice(0, 2).join(' · ')}
                       </p>
                     )}
@@ -170,7 +181,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose, onImp
             onClick={handleClose}
             className="px-3.5 py-1.5 rounded-lg text-[12.5px] font-medium text-[#57534E] hover:bg-[#F4EFE6] cursor-pointer"
           >
-            Cancelar
+            {t.cancel}
           </button>
           <button
             type="button"
@@ -178,7 +189,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose, onImp
             disabled={!preview || !preview.ok}
             className="px-4 py-1.5 rounded-lg text-[12.5px] font-semibold bg-[#1C1917] text-white hover:bg-[#2F2A27] disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
           >
-            Cargar Timeline
+            {t.loadButton}
           </button>
         </div>
       </div>
