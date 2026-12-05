@@ -1,70 +1,32 @@
-# Getting Started with Create React App
+# CV Timeline Studio (v2)
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Aplicación web editorial minimalista para transformar trayectorias profesionales en líneas de tiempo interactivas (verticales y horizontales) a partir de un esquema JSON simple generado con ayuda de cualquier LLM.
 
-## Available Scripts
+## Características principales
 
-In the project directory, you can run:
+- **Vistas Vertical y Horizontal** compartiendo un mismo motor geométrico en SVG vectorial, con detección automática de colisiones y formato unificado de fechas (`YYYY-MM` y `present`).
+- **Categorías libres con paleta editorial automática** (azul tinta, terracota, verde salvia, ocre, ciruela, etc.), con posibilidad de renombrar, ocultar, reordenar o personalizar colores.
+- **Edición en vivo**: clic en el encabezado para editar nombre, titular y resumen; clic en cualquier tarjeta para editar fechas, organización, ubicación, descripción o logros, con deshacer/rehacer (`Ctrl+Z` / `Ctrl+Y`) y autoguardado local.
+- **Prompt listo para LLM**: copia el prompt integrado para generar el JSON v2 desde cualquier PDF de LinkedIn e impórtalo directamente.
+- **Exportación vectorial y autocontenida**:
+  - **HTML Autocontenido (`.html`)**: archivo único con pop-up estructurado al pasar el cursor (hover) o hacer clic para fijar, más filtros interactivos por categoría.
+  - **PDF 100% Vectorizado (`.pdf`)**: texto seleccionable y tipografía embebida (`Newsreader` y `Plus Jakarta Sans`), en modo **Página única continua** o **Carta / A4**, con secciones opcionales de fichas de detalle por categoría (estilo pop-up).
+  - **SVG Vectorial (`.svg`)**.
 
-### `npm start`
+## Desarrollo local
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+```bash
+npm install
+npm run dev
+```
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+## Documentación técnica
 
-### `npm test`
+Para arquitectura, mapa de módulos, esquema JSON v2, pipeline de exportación y reglas para agentes de código, consulta [docs/README.md](./docs/README.md) y [AGENTS.md](./AGENTS.md).
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## Pruebas y compilación
 
-### `npm run build`
-
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
-
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
-
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
-
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
-
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+```bash
+npm test
+npm run build
+```
