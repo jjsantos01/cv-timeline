@@ -6,6 +6,7 @@
 - **Icons**: `lucide-react`.
 - **Vector PDF Export**: `jspdf` (`^4.2.1`) + `svg2pdf.js` (`^2.9.0`) using locally bundled static TrueType fonts.
 - **Testing**: Vitest 5 (`jsdom` environment) in `src/engine/__tests__/timeline.test.ts`.
+- **Deployment**: GitHub Actions workflow (`.github/workflows/deploy-pages.yml`) runs `npm test` and builds with `VITE_BASE_PATH=/cv-timeline/` for GitHub Pages (local dev and root-domain hosts default to `base: '/'`).
 
 ## Unidirectional Data Flow
 

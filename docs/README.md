@@ -16,12 +16,15 @@ Agent-friendly technical reference for **CV Timeline Studio (v2)** — an Editor
 
 ```text
 cv-timeline/
+├── .github/
+│   └── workflows/
+│       └── deploy-pages.yml          # GitHub Actions CI: test + build (/cv-timeline/) + deploy GH Pages
 ├── AGENTS.md                         # Auto-discovered workspace rules & doc-sync policy for AI agents
 ├── README.md                         # User-facing project overview & dev commands
 ├── index.html                        # Vite SPA shell (#root mount, warm paper body classes)
 ├── package.json                      # Dependencies & scripts (dev, build, preview, test)
 ├── tsconfig.json                     # Strict TypeScript 7 config (ES2022, react-jsx, node + vite types)
-├── vite.config.ts                    # Vite 8 + React + Tailwind v4 + Vitest (jsdom) config
+├── vite.config.ts                    # Vite 8 + React + Tailwind v4 + Vitest (jsdom) + VITE_BASE_PATH
 ├── docs/                             # Technical & agent documentation (this folder)
 │   ├── README.md                     # Documentation index, repo tree & quick task routing
 │   ├── architecture.md               # Data flow, persistence, theme tokens, core invariants
@@ -96,6 +99,6 @@ cv-timeline/
 npm run dev       # Start Vite dev server (default http://localhost:5173)
 npm test          # Run Vitest unit & invariant suite once
 npm run test:watch # Run Vitest in watch mode
-npm run build     # Type-check (tsc --noEmit) + Vite production bundle
+npm run build     # Type-check (tsc --noEmit) + Vite production bundle (set VITE_BASE_PATH=/cv-timeline/ for GH Pages)
 npm run preview   # Preview production build locally
 ```
